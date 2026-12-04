@@ -2,7 +2,7 @@ import { PassThrough } from 'node:stream';
 import { posix } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { CreateJobRequest } from '@musicmash/shared';
+import type { CreateJobRequest, JobInfo } from '@musicmash/shared';
 import { FileUnavailableError, HttpError, NotConfiguredError } from './errors';
 import {
   albumFilename,
@@ -40,7 +40,11 @@ export async function transcodeRoutes(
     return lidarr;
   };
   const crcCache = new CrcCache();
-
+  const eventStreams = new Set<PassThrough>();
+  // Open event streams would otherwise keep the server from closing.
+  app.addHook('preClose', async () => {
+    for (const stream of eventStreams) stream.end();
+  });
   const getJob = (params: unknown): Job => {
     const job = jobs.get(jobParams.parse(params).id);
     if (!job) throw new HttpError(404, 'Job not found');
@@ -117,33 +121,36 @@ export async function transcodeRoutes(
 
   app.get('/api/jobs/:id', async (request) => getJob(request.params).info());
 
-  app.delete('/api/jobs/:id', async (request) => {
+  // Cancels an active job, or dismisses a finished one.
+  app.delete('/api/jobs/:id', async (request, reply) => {
     const job = getJob(request.params);
-    jobs.cancel(job);
-    return job.info();
+    if (job.terminal) jobs.dismiss(job);
+    else jobs.cancel(job);
+    return reply.code(204).send();
   });
 
-  app.get('/api/jobs/:id/events', async (request, reply) => {
-    const job = getJob(request.params);
+  // One stream for all jobs, since browsers allow few concurrent HTTP/1.1 connections per host.
+  app.get('/api/jobs/events', async (request, reply) => {
     const stream = new PassThrough();
-    const send = () => stream.write(`data: ${JSON.stringify(job.info())}\n\n`);
+    eventStreams.add(stream);
+    const send = (event: string, data: unknown) =>
+      stream.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    const onUpdate = (info: JobInfo) => send('update', info);
+    const onRemove = (id: string) => send('remove', id);
     const heartbeat = setInterval(() => stream.write(': keep-alive\n\n'), HEARTBEAT_MS);
-    const stop = () => {
-      job.off('update', onUpdate);
-      clearInterval(heartbeat);
-      stream.end();
-    };
-    const onUpdate = () => {
-      send();
-      if (job.terminal) stop();
-    };
 
-    send();
-    if (job.terminal) stop();
-    else {
-      job.on('update', onUpdate);
-      reply.raw.once('close', stop);
-    }
+    stream.write('retry: 3000\n\n');
+    send(
+      'snapshot',
+      jobs.list().map((job) => job.info()),
+    );
+    jobs.on('update', onUpdate).on('remove', onRemove);
+    reply.raw.once('close', () => {
+      jobs.off('update', onUpdate).off('remove', onRemove);
+      clearInterval(heartbeat);
+      eventStreams.delete(stream);
+      stream.end();
+    });
 
     return reply
       .type('text/event-stream')

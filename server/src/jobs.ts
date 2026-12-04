@@ -214,14 +214,17 @@ export interface JobManagerOptions {
   run?: FfmpegRunner;
 }
 
-export class JobManager {
+export class JobManager extends EventEmitter<{ update: [JobInfo]; remove: [string] }> {
   readonly #jobs = new Map<string, Job>();
   readonly #running = new Set<Promise<void>>();
-  readonly #expiry = new Set<NodeJS.Timeout>();
+  readonly #expiry = new Map<string, NodeJS.Timeout>();
   readonly #pool: WorkerPool;
   readonly #root: string;
 
   private constructor(readonly options: JobManagerOptions) {
+    super();
+    // Every open event stream subscribes.
+    this.setMaxListeners(0);
     this.#pool = new WorkerPool(options.concurrency);
     this.#root = join(options.cacheDir, 'jobs');
   }
@@ -248,6 +251,8 @@ export class JobManager {
     }
     const job = new Job(options, this.#root);
     this.#jobs.set(job.id, job);
+    job.on('update', () => this.emit('update', job.info()));
+    this.emit('update', job.info());
 
     const running = this.#run(job).finally(() => this.#running.delete(running));
     this.#running.add(running);
@@ -260,10 +265,20 @@ export class JobManager {
     job.controller.abort(new Error('Cancelled'));
   }
 
+  /** Forgets a finished job and deletes its output. */
+  dismiss(job: Job) {
+    if (!job.terminal || !this.#jobs.has(job.id)) return;
+    clearTimeout(this.#expiry.get(job.id));
+    this.#expiry.delete(job.id);
+    this.#jobs.delete(job.id);
+    this.emit('remove', job.id);
+    void rm(job.dir, { recursive: true, force: true });
+  }
+
   async close() {
     for (const job of this.#jobs.values()) this.cancel(job);
     await Promise.allSettled(this.#running);
-    for (const timer of this.#expiry) clearTimeout(timer);
+    for (const timer of this.#expiry.values()) clearTimeout(timer);
   }
 
   async #run(job: Job) {
@@ -332,15 +347,8 @@ export class JobManager {
     if (status !== 'done') await rm(job.dir, { recursive: true, force: true });
     job.setStatus(status);
 
-    const timer = setTimeout(
-      () => {
-        this.#expiry.delete(timer);
-        this.#jobs.delete(job.id);
-        void rm(job.dir, { recursive: true, force: true });
-      },
-      Math.min(this.options.ttlMs, MAX_TIMEOUT_MS),
-    );
+    const timer = setTimeout(() => this.dismiss(job), Math.min(this.options.ttlMs, MAX_TIMEOUT_MS));
     timer.unref();
-    this.#expiry.add(timer);
+    this.#expiry.set(job.id, timer);
   }
 }

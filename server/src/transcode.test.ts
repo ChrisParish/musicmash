@@ -1,4 +1,5 @@
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
@@ -56,6 +57,7 @@ describe('transcode routes', () => {
   let root: string;
   let cacheDir: string;
   let app: FastifyInstance;
+  let baseUrl: string;
   let gate: Promise<void> | null = null;
   let failOn: string | null = null;
   const calls: string[][] = [];
@@ -121,6 +123,8 @@ describe('transcode routes', () => {
       }),
       { lidarr, ffmpeg },
     );
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    baseUrl = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
   });
 
   afterEach(() => {
@@ -139,14 +143,28 @@ describe('transcode routes', () => {
     return { status: response.statusCode, job: response.json<JobInfo>() };
   };
 
-  /** Reads the SSE stream until the job finishes and returns every event. */
+  /** Follows the shared SSE stream until the job finishes and returns its updates. */
   const events = async (id: string) => {
-    const response = await app.inject({ url: `/api/jobs/${id}/events` });
-    expect(response.headers['content-type']).toBe('text/event-stream');
-    return response.body
-      .split('\n\n')
-      .filter((block) => block.startsWith('data: '))
-      .map((block) => JSON.parse(block.slice(6)) as JobInfo);
+    const response = await fetch(`${baseUrl}/api/jobs/events`);
+    expect(response.headers.get('content-type')).toBe('text/event-stream');
+    const updates: JobInfo[] = [];
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for await (const chunk of response.body!) {
+      buffer += decoder.decode(chunk, { stream: true });
+      let end: number;
+      while ((end = buffer.indexOf('\n\n')) >= 0) {
+        const block = buffer.slice(0, end);
+        buffer = buffer.slice(end + 2);
+        const event = /^event: (\w+)$/m.exec(block)?.[1];
+        const data = /^data: (.*)$/m.exec(block)?.[1];
+        if (!data || (event !== 'snapshot' && event !== 'update')) continue;
+        const infos = (event === 'snapshot' ? JSON.parse(data) : [JSON.parse(data)]) as JobInfo[];
+        updates.push(...infos.filter((info) => info.id === id));
+        if (['done', 'failed', 'cancelled'].includes(updates.at(-1)?.status ?? '')) return updates;
+      }
+    }
+    return updates;
   };
 
   it('removes leftover job output at startup', async () => {
@@ -238,7 +256,7 @@ describe('transcode routes', () => {
     const stream = events(job.id);
 
     const cancelled = await app.inject({ method: 'DELETE', url: `/api/jobs/${job.id}` });
-    expect(cancelled.statusCode).toBe(200);
+    expect(cancelled.statusCode).toBe(204);
     expect((await stream).at(-1)!.status).toBe('cancelled');
     release();
     expect(await readdir(join(cacheDir, 'jobs'))).not.toContain(job.id);
@@ -256,4 +274,11 @@ describe('transcode routes', () => {
       expect([400, 404]).toContain((await app.inject({ url })).statusCode);
     },
   );
+
+  it('dismisses finished jobs', async () => {
+    const [latest] = (await app.inject({ url: '/api/jobs' })).json<JobInfo[]>();
+    const url = `/api/jobs/${latest!.id}`;
+    expect((await app.inject({ method: 'DELETE', url })).statusCode).toBe(204);
+    expect((await app.inject({ url })).statusCode).toBe(404);
+  });
 });
