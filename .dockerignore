@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+.pnpm-store
+coverage
+.git
+.github
+.devcontainer
+.data
+.env
+*.log

@@ -1,0 +1,31 @@
+name: musicmash-dev
+
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: sleep infinity
+    volumes:
+      - ..:/workspaces/musicmash:cached
+      # Same path the Lidarr server sees, so no PATH_MAPPINGS are needed in development.
+      - ${MEDIA_HOST_PATH:-/Volumes/media}:/mnt/media:ro
+    environment:
+      LIDARR_URL: ${LIDARR_URL:-http://lidarr:8686}
+      MUSIC_ROOT: /mnt/media/music
+      CACHE_DIR: /workspaces/musicmash/.data/cache
+      CONFIG_DIR: /workspaces/musicmash/.data/config
+      LOG_LEVEL: debug
+    env_file:
+      - path: ./.env
+        required: false
+
+  lidarr:
+    image: lscr.io/linuxserver/lidarr:latest
+    environment:
+      PUID: '1000'
+      PGID: '1000'
+      TZ: Etc/UTC
+    volumes:
+      - ./data/lidarr:/config
+      - ./data/music:/music

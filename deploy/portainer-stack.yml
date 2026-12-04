@@ -1,0 +1,21 @@
+# Portainer stack for TrueNAS. Adjust the dataset paths, port and Lidarr details.
+services:
+  musicmash:
+    image: ghcr.io/OWNER/musicmash:latest
+    container_name: musicmash
+    # TrueNAS "apps" user; it needs write access to the config and cache datasets.
+    user: '568:568'
+    environment:
+      LIDARR_URL: http://192.168.1.10:8686
+      LIDARR_API_KEY: ${LIDARR_API_KEY}
+      ALLOWED_NETWORKS: 192.168.0.0/16
+      CACHE_TTL_HOURS: 24
+      TZ: Etc/UTC
+    volumes:
+      - /mnt/tank/apps/musicmash/config:/config
+      - /mnt/tank/apps/musicmash/cache:/cache
+      # Mount at the same path Lidarr uses so file paths from its API resolve unchanged.
+      - /mnt/tank/media/music:/music:ro
+    ports:
+      - '8787:8787'
+    restart: unless-stopped
