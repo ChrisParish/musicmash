@@ -14,7 +14,8 @@ Web app (styled like Lidarr) to browse the music library via the Lidarr API and 
 - **No authentication**; access limited by IP allowlist `ALLOWED_NETWORKS` (CIDR csv, default RFC1918 + `fc00::/7`; loopback always allowed). `TRUST_PROXY` (CIDR csv) for reverse proxies. A `/0` range allows everything and logs a warning.
 - **Transcode cache**: keep 24 hours then delete (`CACHE_TTL_HOURS`).
 - **Input formats** must include Ogg and Opus containers.
-- **Images**: amd64 only, published to GHCR by GitHub Actions.
+- **Images**: amd64 only, built and pushed to `registry.cjparish.uk/musicmash` with `make build` / `make push` (tags: git describe + `latest`).
+- **No GitHub CI**: checks (`pnpm format:check`, `lint`, `typecheck`, `test`) are run locally.
 
 ## Done (milestone 1: foundation)
 
@@ -24,7 +25,6 @@ Web app (styled like Lidarr) to browse the music library via the Lidarr API and 
 - `.devcontainer`: typescript-node:24 + FFmpeg + pnpm, Lidarr sidecar, `./data/music` mounted at `/music` (read-only in dev), `.env.example` for `LIDARR_API_KEY`.
 - `Dockerfile`: multi-stage, node:24-slim (bookworm, FFmpeg 5.1), tini, runs as `node`, port 8787, healthcheck.
 - `deploy/portainer-stack.yml`: user `568:568`, library mounted `/music:ro`.
-- `.github/workflows/ci.yml`: format, lint, typecheck, test, build, then image push.
 - Verified: lint, typecheck, 20 tests, build, Docker build and smoke test.
 
 ## Done (milestone 2: browse, pending visual review)
@@ -57,7 +57,7 @@ Web app (styled like Lidarr) to browse the music library via the Lidarr API and 
 - `server/src/transcode.ts`: `GET /api/presets`, `GET/POST /api/jobs` (`{kind: 'track'|'album', id, preset}`), `GET/DELETE /api/jobs/:id` (DELETE cancels an active job or dismisses a finished one), `GET /api/jobs/events` (one SSE stream for all jobs, `snapshot`/`update`/`remove` events, 15 s keep-alive, ended in `preClose` so shutdown is not blocked), `GET|HEAD /api/jobs/:id/download` (track file, or ranged ZIP named `Artist - Album (Year) [Preset].zip`). Errors shown to clients name only the file, never paths.
 - `errors.ts` gained `HttpError` (safe message + status) and passes through Fastify 4xx errors such as malformed JSON.
 - Web: `web/src/jobs.ts` mirrors the SSE stream into the `['jobs']` query and auto-downloads jobs started in the current tab when they finish. Album page: "Convert to" preset select (remembered in localStorage), "Convert album" button, per-track menu (original or convert), job cards for that album. Activity page lists all jobs; nav badge counts active jobs. System page shows concurrency.
-- CI installs FFmpeg so the real-FFmpeg preset tests run (they are skipped when FFmpeg is missing).
+- Real-FFmpeg preset tests are skipped when FFmpeg is missing.
 - Verified: lint, typecheck, format, 142 tests; live album job (13 FLAC -> MP3 V0 in 16 s, tags + art kept, ZIP passes `unzip -t`); live ALAC 16/44.1 track; SSE through the Vite proxy; every preset checked on bookworm's FFmpeg 5.1 (the image's version) as well as 7.1.
 
 ## Pending
