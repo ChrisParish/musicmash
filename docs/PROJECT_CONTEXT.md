@@ -47,19 +47,33 @@ Web app (styled like Lidarr) to browse the music library via the Lidarr API and 
 - Web: album page has a "Download ZIP" button and a per-track download icon.
 - Verified: lint, typecheck, format, 94 tests; real album ZIPs pass `unzip -t` and Python `zipfile`; cold-cache ranged album download matches the full archive; ZIP64 central directory parsed by `unzip -l` and Python (sparse 5 GiB test).
 
+## Done (milestone 4: transcoding, pending visual review)
+
+- `server/src/files.ts`: shared helpers (track file resolution + stat, archive entry names, `Artist - Album (Year)` names, `sendLocalFile`).
+- `server/src/presets.ts`: 23 fixed presets (MP3 320/V0/V2/192/128, AAC 256/192/128, Opus 192/128/96, Vorbis q8/q6/q4, FLAC, FLAC 16/44.1, ALAC, ALAC 16/44.1, WAV 16/24, AIFF 16/24, WavPack). Lossy presets cap the rate at 44.1/48 kHz via `aformat`; 16-bit presets dither (`aresample` triangular, soxr for 44.1 kHz). Paths are passed as `file:` URLs and must be absolute. `/api/presets` exposes only id/group/label/extension/lossless.
+- Two FFmpeg steps per file: audio-only encode (`-map 0:a:0 -map_metadata 0`, `-progress pipe:1`) then, for containers with cover art (MP3, M4A, FLAC, AIFF), a stream-copy remux adding the source's first picture. An attached picture stream makes FFmpeg report `out_time` as N/A, which is why art is not copied in the encode. If the remux fails, the audio-only file is kept and a warning logged. Opus/Vorbis/WAV/WavPack get no art.
+- `server/src/ffmpeg.ts` `runFfmpeg`: `spawn` without a shell, AbortSignal kills with SIGKILL, last 4 KB of stderr kept for logs (`FfmpegError`).
+- `server/src/jobs.ts`: `WorkerPool` (`TRANSCODE_CONCURRENCY`, default half the cores capped at 4; aborted queued tasks leave the queue), `Job` (progress from Lidarr track durations, emits throttled to 250 ms), `JobManager` (in memory; outputs in `CACHE_DIR/jobs/<uuid>/`, wiped at startup; max 50 active jobs -> 429; first file failure aborts the rest; failed/cancelled output deleted at once; jobs and output expire after `CACHE_TTL_HOURS`).
+- `server/src/transcode.ts`: `GET /api/presets`, `GET/POST /api/jobs` (`{kind: 'track'|'album', id, preset}`), `GET/DELETE /api/jobs/:id` (DELETE cancels an active job or dismisses a finished one), `GET /api/jobs/events` (one SSE stream for all jobs, `snapshot`/`update`/`remove` events, 15 s keep-alive, ended in `preClose` so shutdown is not blocked), `GET|HEAD /api/jobs/:id/download` (track file, or ranged ZIP named `Artist - Album (Year) [Preset].zip`). Errors shown to clients name only the file, never paths.
+- `errors.ts` gained `HttpError` (safe message + status) and passes through Fastify 4xx errors such as malformed JSON.
+- Web: `web/src/jobs.ts` mirrors the SSE stream into the `['jobs']` query and auto-downloads jobs started in the current tab when they finish. Album page: "Convert to" preset select (remembered in localStorage), "Convert album" button, per-track menu (original or convert), job cards for that album. Activity page lists all jobs; nav badge counts active jobs. System page shows concurrency.
+- CI installs FFmpeg so the real-FFmpeg preset tests run (they are skipped when FFmpeg is missing).
+- Verified: lint, typecheck, format, 142 tests; live album job (13 FLAC -> MP3 V0 in 16 s, tags + art kept, ZIP passes `unzip -t`); live ALAC 16/44.1 track; SSE through the Vite proxy; every preset checked on bookworm's FFmpeg 5.1 (the image's version) as well as 7.1.
+
 ## Pending
 
-- Visual review of the browse pages and download buttons in a browser.
+- Visual review of the browse pages, download buttons and conversion UI in a browser.
 - Lidarr sidecar in the devcontainer is probably redundant now that a real Lidarr is used.
 - Portainer stack: set `PATH_MAPPINGS` or mount the library at Lidarr's path (`/mnt/media/music`).
-- Git repo initialized (`main`) with no commits yet; git user identity is not configured in the container.
-- Consider a newer FFmpeg build (jellyfin-ffmpeg or static) than bookworm's 5.1.
+- Consider a newer FFmpeg build (jellyfin-ffmpeg or static) than bookworm's 5.1 (all presets work on 5.1).
+- WavPack output from 24-bit sources is reported as 32-bit by ffprobe (still lossless).
+- Commits are local only; no remote has been pushed.
 
 ## Milestones
 
 1. ~~Foundation~~
 2. ~~Browse~~
 3. ~~**Direct download**: original files and album ZIP (store mode, HTTP range support).~~
-4. **Transcoding**: presets (MP3 CBR/VBR, AAC, Opus, Vorbis, FLAC, ALAC, WAV, AIFF, WavPack), worker pool, `ffmpeg -progress pipe:1`, SSE progress, cancellation.
-5. **Cache**: content-hash keys, 24h TTL cleanup, Lidarr webhook invalidation.
+4. ~~**Transcoding**: presets (MP3 CBR/VBR, AAC, Opus, Vorbis, FLAC, ALAC, WAV, AIFF, WavPack), worker pool, `ffmpeg -progress pipe:1`, SSE progress, cancellation.~~
+5. **Cache**: content-hash keys, 24h TTL cleanup, Lidarr webhook invalidation. Replaces the per-job output directories so identical track+preset transcodes are reused across jobs.
 6. **Polish**: responsive layout, accessibility, size estimates, preview player, v1.0 release.
