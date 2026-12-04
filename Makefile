@@ -1,4 +1,4 @@
-REGISTRY ?= container.cjparish.uk
+REGISTRY ?= containers.cjparish.uk
 IMAGE ?= $(REGISTRY)/musicmash
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 PLATFORM ?= linux/amd64
