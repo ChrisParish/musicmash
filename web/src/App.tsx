@@ -1,12 +1,18 @@
-import { AppShell, Burger, Group, NavLink, Title } from '@mantine/core';
+import { AppShell, Badge, Burger, Group, NavLink, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { IconActivity, IconDisc, IconServer, IconSettings } from '@tabler/icons-react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, useRouterState } from '@tanstack/react-router';
+import { isActive, jobsQuery, useJobEvents } from './jobs';
 
 export function App() {
   const [opened, { toggle, close }] = useDisclosure();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const onSystem = pathname.startsWith('/system');
+  const onActivity = pathname.startsWith('/activity');
+  useJobEvents();
+  const { data: jobs = [] } = useQuery(jobsQuery);
+  const activeJobs = jobs.filter(isActive).length;
 
   return (
     <AppShell
@@ -32,11 +38,24 @@ export function App() {
         <NavLink
           label="Library"
           leftSection={<IconDisc size={18} />}
-          active={!onSystem}
+          active={!onSystem && !onActivity}
           onClick={close}
           renderRoot={(props) => <Link to="/" {...props} />}
         />
-        <NavLink label="Activity" leftSection={<IconActivity size={18} />} disabled />
+        <NavLink
+          label="Activity"
+          leftSection={<IconActivity size={18} />}
+          rightSection={
+            activeJobs > 0 && (
+              <Badge size="sm" circle>
+                {activeJobs}
+              </Badge>
+            )
+          }
+          active={onActivity}
+          onClick={close}
+          renderRoot={(props) => <Link to="/activity" {...props} />}
+        />
         <NavLink label="Settings" leftSection={<IconSettings size={18} />} disabled />
         <NavLink
           label="System"

@@ -24,7 +24,8 @@ export function SystemPage() {
           {data.lidarr.url ?? 'Set LIDARR_URL and LIDARR_API_KEY'}
         </StatusCard>
         <StatusCard title="Transcode cache" ok>
-          Files kept for {data.cacheTtlHours} hours
+          Files kept for {data.cacheTtlHours} hours · {data.transcodeConcurrency} parallel
+          conversions
         </StatusCard>
       </SimpleGrid>
     </Stack>

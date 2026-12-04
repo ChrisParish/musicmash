@@ -1,6 +1,7 @@
 import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
 import { Text } from '@mantine/core';
 import { App } from './App';
+import { ActivityPage } from './pages/ActivityPage';
 import { AlbumPage } from './pages/AlbumPage';
 import { ArtistPage } from './pages/ArtistPage';
 import { ArtistsPage } from './pages/ArtistsPage';
@@ -43,6 +44,12 @@ const albumRoute = createRoute({
   component: AlbumPage,
 });
 
+const activityRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/activity',
+  component: ActivityPage,
+});
+
 const systemRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/system',
@@ -50,7 +57,13 @@ const systemRoute = createRoute({
 });
 
 export const router = createRouter({
-  routeTree: rootRoute.addChildren([artistsRoute, artistRoute, albumRoute, systemRoute]),
+  routeTree: rootRoute.addChildren([
+    artistsRoute,
+    artistRoute,
+    albumRoute,
+    activityRoute,
+    systemRoute,
+  ]),
   defaultErrorComponent: ({ error }) => (
     <Text c="red">{error instanceof Error ? error.message : 'Something went wrong'}</Text>
   ),

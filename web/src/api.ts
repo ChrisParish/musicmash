@@ -9,10 +9,27 @@ import type {
 
 export async function getJson<T>(path: string): Promise<T> {
   const response = await fetch(path, { headers: { Accept: 'application/json' } });
+  return readResponse<T>(response);
+}
+
+export async function sendJson<T>(method: 'POST' | 'DELETE', path: string, body?: unknown) {
+  const response = await fetch(path, {
+    method,
+    headers: {
+      Accept: 'application/json',
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return readResponse<T>(response);
+}
+
+async function readResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as ApiError | null;
     throw new Error(body?.error ?? `Request failed: ${response.status} ${response.statusText}`);
   }
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 

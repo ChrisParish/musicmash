@@ -7,26 +7,51 @@ import {
   Breadcrumbs,
   Button,
   Group,
+  Menu,
+  Select,
   Stack,
   Table,
   Text,
   Title,
 } from '@mantine/core';
-import { IconDownload, IconFileZip } from '@tabler/icons-react';
+import { useLocalStorage } from '@mantine/hooks';
+import { IconDownload, IconFileZip, IconTransform } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
-import type { AlbumTrack } from '@musicmash/shared';
+import type { AlbumTrack, TranscodePreset } from '@musicmash/shared';
 import { albumQuery } from '../api';
 import { Artwork } from '../components/Artwork';
+import { JobCard } from '../components/JobCard';
 import { PageLoader, QueryError } from '../components/QueryState';
 import { formatBytes, formatDuration, releaseYear } from '../format';
+import { jobsQuery, presetsQuery, useCreateJob } from '../jobs';
+
+function groupPresets(presets: TranscodePreset[]) {
+  const groups = new Map<string, { value: string; label: string }[]>();
+  for (const { group, id, label } of presets) {
+    groups.set(group, [...(groups.get(group) ?? []), { value: id, label }]);
+  }
+  return [...groups].map(([group, items]) => ({ group, items }));
+}
 
 export function AlbumPage() {
   const { albumId } = useParams({ from: '/album/$albumId' });
   const { data: album, error, isPending } = useQuery(albumQuery(albumId));
+  const { data: presets = [] } = useQuery(presetsQuery);
+  const { data: jobs = [] } = useQuery(jobsQuery);
+  const createJob = useCreateJob();
+  const [presetId, setPresetId] = useLocalStorage({
+    key: 'musicmash.preset',
+    defaultValue: 'mp3-320',
+  });
 
   if (isPending) return <PageLoader />;
   if (error) return <QueryError error={error} title="Unable to load album" />;
+
+  const preset = presets.find((candidate) => candidate.id === presetId);
+  const albumJobs = jobs.filter((job) => job.albumId === album.id);
+  const convert = (kind: 'album' | 'track', id: number) =>
+    preset && createJob.mutate({ kind, id, preset: preset.id });
 
   const qualities = [...new Set(album.tracks.flatMap((t) => (t.file ? [t.file.quality] : [])))];
   const multiDisc = album.media.length > 1;
@@ -81,7 +106,7 @@ export function AlbumPage() {
             ))}
           </Group>
           {album.trackFileCount > 0 && (
-            <Group mt="xs">
+            <Group mt="xs" align="flex-end">
               <Button
                 component="a"
                 href={`/api/download/album/${album.id}`}
@@ -90,10 +115,41 @@ export function AlbumPage() {
               >
                 Download ZIP
               </Button>
+              <Select
+                label="Convert to"
+                data={groupPresets(presets)}
+                value={preset ? presetId : null}
+                onChange={(value) => value && setPresetId(value)}
+                allowDeselect={false}
+                maxDropdownHeight={360}
+                w={240}
+              />
+              <Button
+                variant="light"
+                leftSection={<IconTransform size={18} />}
+                disabled={!preset}
+                loading={createJob.isPending}
+                onClick={() => convert('album', album.id)}
+              >
+                Convert album
+              </Button>
             </Group>
+          )}
+          {createJob.error && (
+            <Text size="sm" c="red">
+              {createJob.error.message}
+            </Text>
           )}
         </Stack>
       </Group>
+
+      {albumJobs.length > 0 && (
+        <Stack gap="xs">
+          {albumJobs.map((job) => (
+            <JobCard key={job.id} job={job} />
+          ))}
+        </Stack>
+      )}
 
       <Table.ScrollContainer minWidth={720}>
         <Table highlightOnHover verticalSpacing="xs">
@@ -127,7 +183,11 @@ export function AlbumPage() {
                       </Table.Td>
                     </Table.Tr>
                   )}
-                  <TrackRow track={track} />
+                  <TrackRow
+                    track={track}
+                    preset={preset}
+                    onConvert={(fileId) => convert('track', fileId)}
+                  />
                 </Fragment>
               );
             })}
@@ -138,7 +198,15 @@ export function AlbumPage() {
   );
 }
 
-function TrackRow({ track }: { track: AlbumTrack }) {
+function TrackRow({
+  track,
+  preset,
+  onConvert,
+}: {
+  track: AlbumTrack;
+  preset: TranscodePreset | undefined;
+  onConvert: (fileId: number) => void;
+}) {
   const { file } = track;
   const sample = [file?.sampleRate, file?.bitDepth].filter(Boolean).join(' / ');
 
@@ -170,16 +238,30 @@ function TrackRow({ track }: { track: AlbumTrack }) {
       <Table.Td ta="right">{file ? formatBytes(file.size) : ''}</Table.Td>
       <Table.Td>
         {file && (
-          <ActionIcon
-            component="a"
-            href={`/api/download/track/${file.id}`}
-            download
-            variant="subtle"
-            aria-label={`Download ${track.title}`}
-            title="Download original file"
-          >
-            <IconDownload size={18} />
-          </ActionIcon>
+          <Menu position="bottom-end" withinPortal>
+            <Menu.Target>
+              <ActionIcon variant="subtle" aria-label={`Download ${track.title}`}>
+                <IconDownload size={18} />
+              </ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item
+                component="a"
+                href={`/api/download/track/${file.id}`}
+                download
+                leftSection={<IconDownload size={16} />}
+              >
+                Original ({file.extension.toUpperCase()})
+              </Menu.Item>
+              <Menu.Item
+                leftSection={<IconTransform size={16} />}
+                disabled={!preset}
+                onClick={() => onConvert(file.id)}
+              >
+                Convert to {preset?.label ?? '…'}
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
         )}
       </Table.Td>
     </Table.Tr>
