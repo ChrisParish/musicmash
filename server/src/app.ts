@@ -7,14 +7,17 @@ import type { HealthResponse, SystemInfo } from '@musicmash/shared';
 import type { Config } from './config';
 import { downloadRoutes } from './download';
 import { apiErrorHandler } from './errors';
-import { getFfmpegVersion } from './ffmpeg';
+import { getFfmpegVersion, type FfmpegRunner } from './ffmpeg';
 import { createIpAllowlist } from './ipAllowlist';
+import { JobManager } from './jobs';
 import { createLidarrClient, type LidarrClient } from './lidarr';
 import { libraryRoutes } from './library';
 import { createPathResolver } from './pathMapping';
+import { transcodeRoutes } from './transcode';
 
 export interface AppDependencies {
   lidarr?: LidarrClient | null;
+  ffmpeg?: FfmpegRunner;
 }
 
 export async function buildApp(config: Config, deps: AppDependencies = {}) {
@@ -53,18 +56,27 @@ export async function buildApp(config: Config, deps: AppDependencies = {}) {
       ffmpeg: { available: ffmpegVersion !== null, version: ffmpegVersion },
       lidarr: { configured: config.lidarr !== null, url: config.lidarr?.url ?? null },
       cacheTtlHours: config.cacheTtlHours,
+      transcodeConcurrency: config.transcodeConcurrency,
     };
   });
 
   const lidarr =
     deps.lidarr !== undefined ? deps.lidarr : config.lidarr && createLidarrClient(config.lidarr);
+  const resolvePath = createPathResolver(config.pathMappings, config.musicRoot);
+  const jobs = await JobManager.create({
+    cacheDir: config.cacheDir,
+    concurrency: config.transcodeConcurrency,
+    ttlMs: config.cacheTtlHours * 3_600_000,
+    log: app.log,
+    run: deps.ffmpeg,
+  });
+  app.addHook('onClose', () => jobs.close());
+
   await app.register(async (api) => {
     api.setErrorHandler(apiErrorHandler);
     await api.register(libraryRoutes, { lidarr });
-    await api.register(downloadRoutes, {
-      lidarr,
-      resolvePath: createPathResolver(config.pathMappings, config.musicRoot),
-    });
+    await api.register(downloadRoutes, { lidarr, resolvePath });
+    await api.register(transcodeRoutes, { lidarr, resolvePath, jobs });
   });
 
   const webRoot =

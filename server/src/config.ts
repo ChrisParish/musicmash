@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { z } from 'zod';
 import { parseCidr } from './ipAllowlist';
 import { parsePathMappings, type PathMapping } from './pathMapping';
@@ -16,6 +17,7 @@ const envSchema = z.object({
   CACHE_DIR: z.string().default('/cache'),
   CONFIG_DIR: z.string().default('/config'),
   CACHE_TTL_HOURS: z.coerce.number().positive().default(24),
+  TRANSCODE_CONCURRENCY: z.coerce.number().int().min(1).max(64).optional(),
   ALLOWED_NETWORKS: z.string().default(DEFAULT_ALLOWED_NETWORKS),
   TRUST_PROXY: z.string().default(''),
   WEB_DIST: z.string().optional(),
@@ -32,6 +34,7 @@ export interface Config {
   cacheDir: string;
   configDir: string;
   cacheTtlHours: number;
+  transcodeConcurrency: number;
   allowedNetworks: string[];
   trustProxy: string[];
   webDist: string | null;
@@ -66,6 +69,8 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     cacheDir: parsed.CACHE_DIR,
     configDir: parsed.CONFIG_DIR,
     cacheTtlHours: parsed.CACHE_TTL_HOURS,
+    transcodeConcurrency:
+      parsed.TRANSCODE_CONCURRENCY ?? Math.min(4, Math.max(1, availableParallelism() >> 1)),
     allowedNetworks,
     trustProxy,
     webDist: parsed.WEB_DIST ?? null,

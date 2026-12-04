@@ -7,6 +7,7 @@ export interface SystemInfo {
   ffmpeg: { available: boolean; version: string | null };
   lidarr: { configured: boolean; url: string | null };
   cacheTtlHours: number;
+  transcodeConcurrency: number;
 }
 
 export interface ApiError {
@@ -84,4 +85,41 @@ export interface TrackFileInfo {
   sampleRate: string | null;
   bitDepth: string | null;
   channels: number | null;
+}
+
+export interface TranscodePreset {
+  id: string;
+  /** Format family used to group presets, such as "MP3" or "FLAC". */
+  group: string;
+  label: string;
+  extension: string;
+  lossless: boolean;
+}
+
+export type JobKind = 'track' | 'album';
+export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+
+export interface CreateJobRequest {
+  kind: JobKind;
+  /** Track file ID for track jobs, album ID for album jobs. */
+  id: number;
+  preset: string;
+}
+
+export interface JobInfo {
+  id: string;
+  kind: JobKind;
+  albumId: number;
+  title: string;
+  preset: TranscodePreset;
+  status: JobStatus;
+  /** 0 to 1. */
+  progress: number;
+  filesDone: number;
+  filesTotal: number;
+  outputSize: number | null;
+  error: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+  downloadUrl: string | null;
 }
