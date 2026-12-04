@@ -14,8 +14,9 @@ Web app (styled like Lidarr) to browse the music library via the Lidarr API and 
 - **No authentication**; access limited by IP allowlist `ALLOWED_NETWORKS` (CIDR csv, default RFC1918 + `fc00::/7`; loopback always allowed). `TRUST_PROXY` (CIDR csv) for reverse proxies. A `/0` range allows everything and logs a warning.
 - **Transcode cache**: keep 24 hours then delete (`CACHE_TTL_HOURS`).
 - **Input formats** must include Ogg and Opus containers.
-- **Images**: amd64 only, built and pushed to `registry.cjparish.uk/musicmash` with `make build` / `make push` (tags: git describe + `latest`).
+- **Images**: amd64 only, built and pushed to `container.cjparish.uk/musicmash` with `make build` / `make push` (tags: git describe + `latest`).
 - **No GitHub CI**: checks (`pnpm format:check`, `lint`, `typecheck`, `test`) are run locally.
+- **User docs**: `README.md` (features, Docker setup, library paths, security, env vars, development, API) and `deploy/docker-compose.example.yml`; keep both in sync with config and routes.
 
 ## Done (milestone 1: foundation)
 

@@ -1,0 +1,33 @@
+# Example Docker Compose setup. Put LIDARR_API_KEY in a .env file next to this one,
+# adjust the image, Lidarr URL and library path, then run `docker compose up -d`.
+services:
+  musicmash:
+    image: container.cjparish.uk/musicmash:latest
+    container_name: musicmash
+    environment:
+      LIDARR_URL: http://192.168.1.10:8686
+      LIDARR_API_KEY: ${LIDARR_API_KEY:?Set LIDARR_API_KEY in .env}
+      # Mount the library at the path Lidarr reports (Settings > Media Management > Root Folders)
+      # and point MUSIC_ROOT at it, so Lidarr's file paths resolve unchanged.
+      MUSIC_ROOT: /data/music
+      # Or mount it elsewhere and translate Lidarr's paths: lidarrPath=containerPath, comma separated.
+      # PATH_MAPPINGS: /data/music=/music
+      # Clients allowed to connect; defaults to all private ranges. There is no login.
+      # ALLOWED_NETWORKS: 192.168.1.0/24
+      # Set when behind a reverse proxy so client addresses come from X-Forwarded-For.
+      # TRUST_PROXY: 172.16.0.0/12
+      CACHE_TTL_HOURS: 24
+      # TRANSCODE_CONCURRENCY: 2
+      TZ: Etc/UTC
+    volumes:
+      - musicmash-config:/config
+      - musicmash-cache:/cache
+      # Read-only: MusicMash never writes to the library.
+      - /srv/media/music:/data/music:ro
+    ports:
+      - '8787:8787'
+    restart: unless-stopped
+
+volumes:
+  musicmash-config:
+  musicmash-cache:
