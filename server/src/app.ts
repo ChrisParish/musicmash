@@ -7,12 +7,14 @@ import type { HealthResponse, SystemInfo } from '@musicmash/shared';
 import type { Config } from './config';
 import { downloadRoutes } from './download';
 import { apiErrorHandler } from './errors';
-import { getFfmpegVersion, type FfmpegRunner } from './ffmpeg';
+import { getFfmpegVersion, runFfmpeg, type FfmpegRunner } from './ffmpeg';
 import { createIpAllowlist } from './ipAllowlist';
-import { JobManager } from './jobs';
+import { JobManager, WorkerPool } from './jobs';
 import { createLidarrClient, type LidarrClient } from './lidarr';
 import { libraryRoutes } from './library';
 import { createPathResolver } from './pathMapping';
+import { streamRoutes } from './stream';
+import { TrackCache } from './trackCache';
 import { transcodeRoutes } from './transcode';
 
 export interface AppDependencies {
@@ -63,19 +65,34 @@ export async function buildApp(config: Config, deps: AppDependencies = {}) {
   const lidarr =
     deps.lidarr !== undefined ? deps.lidarr : config.lidarr && createLidarrClient(config.lidarr);
   const resolvePath = createPathResolver(config.pathMappings, config.musicRoot);
+  const ttlMs = config.cacheTtlHours * 3_600_000;
   const jobs = await JobManager.create({
     cacheDir: config.cacheDir,
     concurrency: config.transcodeConcurrency,
-    ttlMs: config.cacheTtlHours * 3_600_000,
+    ttlMs,
     log: app.log,
     run: deps.ffmpeg,
   });
-  app.addHook('onClose', () => jobs.close());
+  // Listening encodes get their own slots so playback never waits behind conversion jobs.
+  const trackCache = new TrackCache({
+    dir: join(config.cacheDir, 'tracks'),
+    ttlMs,
+    pool: new WorkerPool(2),
+    run: deps.ffmpeg ?? runFfmpeg,
+    ffmpegVersion: getFfmpegVersion,
+    log: app.log,
+  });
+  trackCache.start();
+  app.addHook('onClose', async () => {
+    trackCache.close();
+    await jobs.close();
+  });
 
   await app.register(async (api) => {
     api.setErrorHandler(apiErrorHandler);
     await api.register(libraryRoutes, { lidarr });
     await api.register(downloadRoutes, { lidarr, resolvePath });
+    await api.register(streamRoutes, { lidarr, resolvePath, trackCache });
     await api.register(transcodeRoutes, { lidarr, resolvePath, jobs });
   });
 

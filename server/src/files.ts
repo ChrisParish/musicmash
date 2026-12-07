@@ -82,6 +82,7 @@ export function sendLocalFile(
   reply: FastifyReply,
   file: LocalFile,
   filename: string,
+  disposition: 'attachment' | 'inline' = 'attachment',
 ) {
   const extension = posix.extname(filename).slice(1).toLowerCase();
   return sendDownload(request, reply, {
@@ -90,6 +91,7 @@ export function sendLocalFile(
     lastModified: file.mtime,
     contentType: AUDIO_TYPES.get(extension) ?? 'application/octet-stream',
     filename,
+    disposition,
     open: ({ start, end }) => createReadStream(file.path, { start, end }),
   });
 }

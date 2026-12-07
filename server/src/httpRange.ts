@@ -33,7 +33,10 @@ export function parseRange(
   return { start, end };
 }
 
-export function contentDisposition(filename: string): string {
+export function contentDisposition(
+  filename: string,
+  type: 'attachment' | 'inline' = 'attachment',
+): string {
   // eslint-disable-next-line no-control-regex
   const clean = filename.replace(/[\u0000-\u001f\u007f]/g, '');
   const fallback = clean.replace(/[^\x20-\x7e]|["\\%]/g, '_');
@@ -41,7 +44,7 @@ export function contentDisposition(filename: string): string {
     /['()*]/g,
     (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
   );
-  return `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`;
+  return `${type}; filename="${fallback}"; filename*=UTF-8''${encoded}`;
 }
 
 export interface DownloadBody {
@@ -51,10 +54,12 @@ export interface DownloadBody {
   lastModified: Date;
   contentType: string;
   filename: string;
+  /** `inline` lets the browser play the response instead of saving it. */
+  disposition?: 'attachment' | 'inline';
   open: (range: ByteRange) => Readable;
 }
 
-/** Sends an attachment with single-range and HEAD support. */
+/** Sends a file body with single-range and HEAD support. */
 export function sendDownload(request: FastifyRequest, reply: FastifyReply, body: DownloadBody) {
   reply
     .header('accept-ranges', 'bytes')
@@ -72,7 +77,9 @@ export function sendDownload(request: FastifyRequest, reply: FastifyReply, body:
     return reply.code(416).header('content-range', `bytes */${body.size}`).send();
   }
 
-  reply.type(body.contentType).header('content-disposition', contentDisposition(body.filename));
+  reply
+    .type(body.contentType)
+    .header('content-disposition', contentDisposition(body.filename, body.disposition));
   const { start, end } = range ?? { start: 0, end: body.size - 1 };
   if (range) reply.code(206).header('content-range', `bytes ${start}-${end}/${body.size}`);
   reply.header('content-length', end - start + 1);
