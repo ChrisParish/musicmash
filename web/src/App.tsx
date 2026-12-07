@@ -3,7 +3,9 @@ import { useDisclosure } from '@mantine/hooks';
 import { IconActivity, IconDisc, IconServer, IconSettings } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, useRouterState } from '@tanstack/react-router';
+import { PlayerBar } from './components/PlayerBar';
 import { isActive, jobsQuery, useJobEvents } from './jobs';
+import { usePlayer } from './player';
 
 export function App() {
   const [opened, { toggle, close }] = useDisclosure();
@@ -13,11 +15,13 @@ export function App() {
   useJobEvents();
   const { data: jobs = [] } = useQuery(jobsQuery);
   const activeJobs = jobs.filter(isActive).length;
+  const playerOpen = usePlayer((state) => state.index >= 0);
 
   return (
     <AppShell
       header={{ height: 56 }}
       navbar={{ width: 220, breakpoint: 'sm', collapsed: { mobile: !opened } }}
+      footer={{ height: 76, collapsed: !playerOpen }}
       padding="lg"
     >
       <AppShell.Header>
@@ -69,6 +73,10 @@ export function App() {
       <AppShell.Main>
         <Outlet />
       </AppShell.Main>
+
+      <AppShell.Footer>
+        <PlayerBar />
+      </AppShell.Footer>
     </AppShell>
   );
 }

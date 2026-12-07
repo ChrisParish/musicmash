@@ -15,7 +15,13 @@ import {
   Title,
 } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
-import { IconDownload, IconFileZip, IconTransform } from '@tabler/icons-react';
+import {
+  IconDownload,
+  IconFileZip,
+  IconPlayerPauseFilled,
+  IconPlayerPlayFilled,
+  IconTransform,
+} from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import type { AlbumTrack, TranscodePreset } from '@musicmash/shared';
@@ -25,6 +31,7 @@ import { JobCard } from '../components/JobCard';
 import { PageLoader, QueryError } from '../components/QueryState';
 import { formatBytes, formatDuration, releaseYear } from '../format';
 import { jobsQuery, presetsQuery, useCreateJob } from '../jobs';
+import { player, usePlayer, type QueueItem } from '../player';
 
 function groupPresets(presets: TranscodePreset[]) {
   const groups = new Map<string, { value: string; label: string }[]>();
@@ -40,6 +47,8 @@ export function AlbumPage() {
   const { data: presets = [] } = useQuery(presetsQuery);
   const { data: jobs = [] } = useQuery(jobsQuery);
   const createJob = useCreateJob();
+  const currentFileId = usePlayer((state) => state.queue[state.index]?.fileId ?? null);
+  const playing = usePlayer((state) => state.playing);
   const [presetId, setPresetId] = useLocalStorage({
     key: 'musicmash.preset',
     defaultValue: 'mp3-320',
@@ -52,6 +61,31 @@ export function AlbumPage() {
   const albumJobs = jobs.filter((job) => job.albumId === album.id);
   const convert = (kind: 'album' | 'track', id: number) =>
     preset && createJob.mutate({ kind, id, preset: preset.id });
+  const queue: QueueItem[] = album.tracks.flatMap((track) =>
+    track.file
+      ? [
+          {
+            fileId: track.file.id,
+            title: track.title,
+            artist: album.artistName,
+            album: album.title,
+            albumId: album.id,
+            coverUrl: album.coverUrl,
+            durationMs: track.duration,
+            extension: track.file.extension,
+            codec: track.file.codec,
+          },
+        ]
+      : [],
+  );
+  const playTrack = (fileId: number) => {
+    if (fileId === currentFileId) player.toggle();
+    else
+      player.playQueue(
+        queue,
+        queue.findIndex((item) => item.fileId === fileId),
+      );
+  };
 
   const qualities = [...new Set(album.tracks.flatMap((t) => (t.file ? [t.file.quality] : [])))];
   const multiDisc = album.media.length > 1;
@@ -108,6 +142,13 @@ export function AlbumPage() {
           {album.trackFileCount > 0 && (
             <Group mt="xs" align="flex-end">
               <Button
+                leftSection={<IconPlayerPlayFilled size={18} />}
+                onClick={() => player.playQueue(queue)}
+              >
+                Play album
+              </Button>
+              <Button
+                variant="default"
                 component="a"
                 href={`/api/download/album/${album.id}`}
                 download
@@ -155,6 +196,7 @@ export function AlbumPage() {
         <Table highlightOnHover verticalSpacing="xs">
           <Table.Thead>
             <Table.Tr>
+              <Table.Th w={44} />
               <Table.Th w={48}>#</Table.Th>
               <Table.Th>Title</Table.Th>
               <Table.Th w={80}>Duration</Table.Th>
@@ -176,7 +218,7 @@ export function AlbumPage() {
                 <Fragment key={track.id}>
                   {newMedium && (
                     <Table.Tr>
-                      <Table.Td colSpan={8} fw={600} bg="dark.6">
+                      <Table.Td colSpan={9} fw={600} bg="dark.6">
                         {[`Disc ${track.mediumNumber}`, medium?.format, medium?.name]
                           .filter(Boolean)
                           .join(' · ')}
@@ -186,6 +228,9 @@ export function AlbumPage() {
                   <TrackRow
                     track={track}
                     preset={preset}
+                    current={track.file !== null && track.file.id === currentFileId}
+                    playing={playing}
+                    onPlay={playTrack}
                     onConvert={(fileId) => convert('track', fileId)}
                   />
                 </Fragment>
@@ -201,17 +246,40 @@ export function AlbumPage() {
 function TrackRow({
   track,
   preset,
+  current,
+  playing,
+  onPlay,
   onConvert,
 }: {
   track: AlbumTrack;
   preset: TranscodePreset | undefined;
+  current: boolean;
+  playing: boolean;
+  onPlay: (fileId: number) => void;
   onConvert: (fileId: number) => void;
 }) {
   const { file } = track;
   const sample = [file?.sampleRate, file?.bitDepth].filter(Boolean).join(' / ');
+  const showPause = current && playing;
 
   return (
-    <Table.Tr c={file ? undefined : 'dimmed'}>
+    <Table.Tr
+      c={file ? undefined : 'dimmed'}
+      bg={current ? 'var(--mantine-primary-color-light)' : undefined}
+      aria-current={current || undefined}
+    >
+      <Table.Td>
+        {file && (
+          <ActionIcon
+            variant={current ? 'filled' : 'subtle'}
+            radius="xl"
+            onClick={() => onPlay(file.id)}
+            aria-label={`${showPause ? 'Pause' : 'Play'} ${track.title}`}
+          >
+            {showPause ? <IconPlayerPauseFilled size={16} /> : <IconPlayerPlayFilled size={16} />}
+          </ActionIcon>
+        )}
+      </Table.Td>
       <Table.Td>{track.trackNumber}</Table.Td>
       <Table.Td>
         {track.title}
