@@ -1,6 +1,6 @@
-REGISTRY ?= containers.cjparish.uk
-IMAGE ?= $(REGISTRY)/musicmash
-VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+REGISTRY ?= ghcr.io
+IMAGE ?= $(REGISTRY)/chrisparish/musicmash
+VERSION ?= $(patsubst v%,%,$(shell git describe --tags --always --dirty 2>/dev/null || echo dev))
 PLATFORM ?= linux/amd64
 
 BUILD = docker buildx build \

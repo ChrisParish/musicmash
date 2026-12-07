@@ -82,10 +82,14 @@ Conversions are held in memory. They are lost when the container restarts, and t
 
 ## Building the image
 
+Publishing a GitHub release tagged `vX.Y.Z` runs the tests, then builds the image and pushes `X.Y.Z`, `X.Y` and `latest` to `ghcr.io/chrisparish/musicmash`, using the workflow's own `GITHUB_TOKEN`. Pre-releases (e.g. `v1.0.0-rc.1`) push only their own version. GHCR packages start out private, so make the package public after the first release (or log in to `ghcr.io` on the Docker host). Every push also runs the tests ([.github/workflows](.github/workflows)).
+
+To build locally:
+
 ```sh
 make build                 # build into the local Docker engine
-docker login container.cjparish.uk
-make push                  # build and push :<git describe> and :latest
+docker login ghcr.io       # with a personal access token that has write:packages
+make push                  # build and push :<git describe, without the v> and :latest
 ```
 
 Override `REGISTRY`, `IMAGE`, `VERSION` or `PLATFORM` as needed, e.g. `make push VERSION=1.0.0`.

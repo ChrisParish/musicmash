@@ -14,8 +14,8 @@ Web app (styled like Lidarr) to browse the music library via the Lidarr API and 
 - **No authentication**; access limited by IP allowlist `ALLOWED_NETWORKS` (CIDR csv, default RFC1918 + `fc00::/7`; loopback always allowed). `TRUST_PROXY` (CIDR csv) for reverse proxies. A `/0` range allows everything and logs a warning.
 - **Transcode cache**: keep 24 hours then delete (`CACHE_TTL_HOURS`).
 - **Input formats** must include Ogg and Opus containers.
-- **Images**: amd64 only, built and pushed to `container.cjparish.uk/musicmash` with `make build` / `make push` (tags: git describe + `latest`).
-- **No GitHub CI**: checks (`pnpm format:check`, `lint`, `typecheck`, `test`) are run locally.
+- **Images**: amd64 only, `ghcr.io/chrisparish/musicmash`. Published by `.github/workflows/release.yml` when a GitHub release is published (tag `vX.Y.Z` -> `X.Y.Z`, `X.Y`, `latest`; pre-releases only their version; logs in with `GITHUB_TOKEN`, `packages: write`). The package must be made public after the first push for unauthenticated pulls. `make build` / `make push` for local builds (git describe without `v`, plus `latest`).
+- **CI**: `.github/workflows/test.yml` runs format, lint, typecheck, test (with FFmpeg installed) and build on every push; the release workflow calls it before building the image.
 - **User docs**: `README.md` (features, Docker setup, library paths, security, env vars, development, API) and `deploy/docker-compose.example.yml`; keep both in sync with config and routes.
 
 ## Done (milestone 1: foundation)

@@ -2,7 +2,7 @@
 # adjust the image, Lidarr URL and library path, then run `docker compose up -d`.
 services:
   musicmash:
-    image: container.cjparish.uk/musicmash:latest
+    image: ghcr.io/chrisparish/musicmash:latest
     container_name: musicmash
     environment:
       LIDARR_URL: http://192.168.1.10:8686

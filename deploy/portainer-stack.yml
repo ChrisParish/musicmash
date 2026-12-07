@@ -1,7 +1,7 @@
 # Portainer stack for TrueNAS. Adjust the dataset paths, port and Lidarr details.
 services:
   musicmash:
-    image: containers.cjparish.uk/musicmash:latest
+    image: ghcr.io/chrisparish/musicmash:latest
     container_name: musicmash
     # TrueNAS "apps" user; it needs write access to the config and cache datasets.
     user: '568:568'
