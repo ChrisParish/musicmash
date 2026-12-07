@@ -7,6 +7,10 @@ MusicMash is a standalone companion to Lidarr. Lidarr plugins can't add UI pages
 ## Features
 
 - Browse artists, albums and tracks with artwork, quality, bitrate and sample rate details.
+- Listen in the browser before downloading. A player bar stays at the bottom of every page with a queue, seeking, volume, media keys and lock-screen controls.
+  - The original file is streamed when the browser can play it. Otherwise (e.g. ALAC or AIFF in Chrome, WavPack), or with **Data saver** switched on, it's converted to MP3 320 kbps.
+  - The first play of a converted track waits for its conversion; the next track in the queue is converted in advance.
+  - Space toggles play/pause.
 - Download original files, or a whole album as a ZIP. Downloads can be resumed because HTTP range requests are supported.
 - Convert a track or album to any of these presets:
 
@@ -25,7 +29,7 @@ MusicMash is a standalone companion to Lidarr. Lidarr plugins can't add UI pages
   Tags are always kept. Cover art is embedded in MP3, AAC, FLAC, ALAC and AIFF output. Lossy presets are capped at 48 kHz, and 16-bit presets are dithered.
 
 - Progress is shown live, and conversions can be cancelled. The Activity page lists every conversion, and a finished conversion downloads automatically in the tab that started it.
-- Converted files are kept in the cache for `CACHE_TTL_HOURS` and then deleted. The music library is never written to.
+- Converted files, including those made for listening, are kept in the cache for `CACHE_TTL_HOURS` and then deleted. The music library is never written to.
 
 ## Running with Docker
 
@@ -120,6 +124,8 @@ The repository includes a dev container with Node 24, pnpm and FFmpeg.
 | GET          | `/api/media/:entity/:id/:file`                        | Artwork proxied from Lidarr                                                                        |
 | GET / HEAD   | `/api/download/track/:fileId`                         | Original track file, by Lidarr track-file ID                                                       |
 | GET / HEAD   | `/api/download/album/:albumId`                        | Album as an uncompressed ZIP                                                                       |
+| GET / HEAD   | `/api/stream/track/:fileId`                           | Original track for playback (inline, ranges)                                                       |
+| GET / HEAD   | `/api/stream/track/:fileId/mp3`                       | MP3 320 kbps for playback, converted and cached on first request; HEAD only warms the cache        |
 | GET          | `/api/presets`                                        | Conversion presets                                                                                 |
 | GET / POST   | `/api/jobs`                                           | List conversions, or start one with `{ "kind": "track" \| "album", "id": 1, "preset": "mp3-320" }` |
 | GET          | `/api/jobs/events`                                    | Server-sent events (`snapshot`, `update`, `remove`) for all conversions                            |

@@ -63,7 +63,8 @@ Web app (styled like Lidarr) to browse the music library via the Lidarr API and 
 
 ## Pending
 
-- Visual review of the browse pages, download buttons and conversion UI in a browser.
+- Visual review of the browse pages, download buttons, conversion UI and player in a browser (Chrome, Firefox, Safari).
+- Live check of the player against the real library once the `/mnt/media` host mount is reconnected.
 - Lidarr sidecar in the devcontainer is probably redundant now that a real Lidarr is used.
 - Portainer stack: set `PATH_MAPPINGS` or mount the library at Lidarr's path (`/mnt/media/music`).
 - Consider a newer FFmpeg build (jellyfin-ffmpeg or static) than bookworm's 5.1 (all presets work on 5.1).
@@ -76,21 +77,17 @@ Web app (styled like Lidarr) to browse the music library via the Lidarr API and 
 2. ~~Browse~~
 3. ~~**Direct download**: original files and album ZIP (store mode, HTTP range support).~~
 4. ~~**Transcoding**: presets (MP3 CBR/VBR, AAC, Opus, Vorbis, FLAC, ALAC, WAV, AIFF, WavPack), worker pool, `ffmpeg -progress pipe:1`, SSE progress, cancellation.~~
-5. **Player** (planned below): persistent in-browser player, plus the content-hash track cache it needs.
+5. ~~**Player**: persistent in-browser player, plus the content-hash track cache it needs.~~
 6. **Cache**: move job outputs onto the content-hash cache so identical track+preset transcodes are reused, TTL cleanup, Lidarr webhook invalidation.
 7. **Polish**: responsive layout, accessibility, size estimates, v1.0 release.
 
-## Plan: milestone 5, in-browser player
+## Done (milestone 5: player, pending browser check)
 
 Decisions (confirmed): persistent player bar with a queue; MP3 320 kbps as the fallback/listening format; stream originals by default with a "data saver" toggle that always uses MP3.
 
-1. **Content-hash track cache** (`server/src/trackCache.ts`): output for (source path, size, mtime, preset id, FFmpeg version) stored at `CACHE_DIR/tracks/<sha256>.<ext>`; in-flight requests for the same key share one FFmpeg run; written to a temp name and renamed on success; hourly sweep deletes files unused for `CACHE_TTL_HOURS` (touch on read). A source change gives a new key, so stale output is never served.
-2. **Stream routes** (track-file ID only, inline `Content-Disposition`, ranges, GET+HEAD):
-   - `/api/stream/track/:fileId`: the original file.
-   - `/api/stream/track/:fileId/mp3`: MP3 320 from the track cache (audio only, no art remux), waiting for the encode before the first byte so seeking and `Content-Length` work. HEAD warms the cache without sending a body.
-   - Listening encodes run in a separate 2-slot pool so they never wait behind bulk conversion jobs, and they are not shown in Activity.
-   - `sendDownload` gains an inline/attachment option.
-3. **Player store** (`web/src/player.ts`): one `HTMLAudioElement` owned by a small external store (`useSyncExternalStore`); queue items carry file ID, title, artist, album, album ID, cover URL, duration, extension. Source choice: original if `canPlayType` accepts the file's MIME type (e.g. `audio/flac`, `audio/mp4; codecs="alac"`, `audio/ogg; codecs="opus"`) and data saver is off, else MP3; on a media `error` with the original, retry the MP3 at the same position. Volume and data saver persist in localStorage. Prefetch: HEAD the next item's MP3 when it will need one.
-4. **Player bar** (`AppShell.Footer`): artwork, title/artist (links to the album), previous/play-pause/next, seek slider with elapsed/total, volume, data-saver toggle, badge showing what is playing (e.g. "FLAC" or "MP3 320"). Compact layout on mobile. Media Session API for OS media keys and lock-screen controls; space bar toggles play when focus is not in an input.
-5. **Album page**: "Play album" button, play button on each track row, highlight of the playing track; missing tracks are skipped in the queue.
-6. **Tests and docs**: route tests (inline disposition, ranges, HEAD, cache reuse and invalidation on mtime/size change, in-flight dedupe), a real-FFmpeg MP3 test, browser check of the player in Chrome, Firefox and Safari; README features/API updated. Commit after each step.
+- `server/src/trackCache.ts`: `TrackCache` stores output at `CACHE_DIR/tracks/<sha256>.<ext>`, keyed on source path, size, mtime, the preset's encode/muxer options, the cover-art flag and the FFmpeg version (so preset or FFmpeg changes also invalidate). Concurrent requests share one encode; output is written to a `.part.` file and renamed. Reads touch only atime so ETag/Last-Modified stay stable; an hourly sweep (and one at startup) deletes files whose atime and mtime are both older than `CACHE_TTL_HOURS`. Encodes time out after 10 minutes and are aborted on shutdown.
+- `server/src/stream.ts`: `GET|HEAD /api/stream/track/:id` (original, inline) and `/api/stream/track/:id/mp3` (MP3 320 from the track cache, audio only, waits for the encode; HEAD warms the cache). Listening encodes use their own 2-slot `WorkerPool`, separate from conversion jobs, and do not appear in Activity. `sendDownload`/`sendLocalFile` take an `inline` disposition.
+- `web/src/player.ts`: singleton `Player` around one `HTMLAudioElement`, exposed through `usePlayer(selector)` (`useSyncExternalStore`). Chooses the original when `canPlayType` accepts the file's MIME type and data saver is off; a media error on the original retries the MP3 at the same position. Volume and data saver persist in localStorage. Loading a track HEADs the next track's MP3 when it will need one. Media Session metadata, position state and play/pause/previous/next/seek handlers. Previous restarts the track after 3 s.
+- `web/src/components/PlayerBar.tsx` in `AppShell.Footer` (collapsed when nothing is loaded): artwork, title, artist/album link, previous/play-pause/next, seek and volume sliders, source badge ("FLAC" or "MP3 320"), data-saver switch, close. Volume and data saver hidden on small screens; space toggles playback unless focus is on an interactive element.
+- Album page: "Play album", per-track play/pause buttons, highlight of the playing track; tracks without files are left out of the queue.
+- Verified: lint, typecheck, format, web build, 150 tests (stream routes, cache reuse, invalidation on mtime change, in-flight dedupe, HEAD warm-up, failure cleanup, sweep, real-FFmpeg MP3 320 stream). Not yet checked in a browser or against the live library (the `/mnt/media` mount had gone stale: "Bad file descriptor").

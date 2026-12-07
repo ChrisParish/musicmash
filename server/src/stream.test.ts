@@ -1,6 +1,8 @@
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from './app';
@@ -9,6 +11,16 @@ import type { FfmpegRunner } from './ffmpeg';
 import { WorkerPool } from './jobs';
 import type { LidarrClient, LidarrTrackFile } from './lidarr';
 import { TrackCache } from './trackCache';
+
+const exec = promisify(execFile);
+const hasFfmpeg = (() => {
+  try {
+    execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+})();
 
 const outputPath = (args: string[]) => args.at(-1)!.replace(/^file:/, '');
 
@@ -132,6 +144,66 @@ describe('stream routes', () => {
     expect(response.json()).toEqual({ error: 'Could not convert this track for playback' });
     const leftovers = await readdir(join(root, 'cache', 'tracks'));
     expect(leftovers.filter((name) => name.includes('.part.'))).toEqual([]);
+  });
+});
+
+describe.skipIf(!hasFfmpeg)('MP3 listening stream with FFmpeg', () => {
+  it('serves a playable 320 kbps MP3 without cover art', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'musicmash-stream-real-'));
+    const source = join(root, 'music', 'Tone.flac');
+    await mkdir(join(root, 'music'));
+    await exec('ffmpeg', [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=440:duration=2:sample_rate=96000',
+      '-c:a',
+      'flac',
+      '-metadata',
+      'title=Tone',
+      source,
+    ]);
+    const lidarr = {
+      getTrackFile: async () => ({ id: 1, artistId: 1, albumId: 1, path: source, size: 0 }),
+    } as unknown as LidarrClient;
+    const app = await buildApp(
+      loadConfig({
+        LOG_LEVEL: 'silent',
+        MUSIC_ROOT: join(root, 'music'),
+        CACHE_DIR: join(root, 'cache'),
+      }),
+      { lidarr },
+    );
+
+    const response = await app.inject({ url: '/api/stream/track/1/mp3' });
+    expect(response.statusCode).toBe(200);
+    const output = join(root, 'out.mp3');
+    await writeFile(output, response.rawPayload);
+    const { stdout } = await exec('ffprobe', [
+      '-v',
+      'error',
+      '-show_entries',
+      'stream=codec_name,sample_rate,bit_rate:format_tags=title',
+      '-of',
+      'json',
+      output,
+    ]);
+    const info = JSON.parse(stdout) as {
+      streams: { codec_name: string; sample_rate: string; bit_rate: string }[];
+      format: { tags?: { title?: string } };
+    };
+    expect(info.streams).toHaveLength(1);
+    expect(info.streams[0]).toMatchObject({
+      codec_name: 'mp3',
+      sample_rate: '48000',
+      bit_rate: '320000',
+    });
+    expect(info.format.tags?.title).toBe('Tone');
+
+    await app.close();
+    await rm(root, { recursive: true, force: true });
   });
 });
 
