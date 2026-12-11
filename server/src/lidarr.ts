@@ -9,6 +9,7 @@ const imageSchema = z.object({
 const artistSchema = z.object({
   id: z.number(),
   artistName: z.string(),
+  foreignArtistId: z.string().nullish(),
   sortName: z.string().nullish(),
   disambiguation: z.string().nullish(),
   overview: z.string().nullish(),
@@ -47,6 +48,9 @@ const albumSchema = z.object({
     )
     .nullish(),
   artist: z.object({ artistName: z.string() }).nullish(),
+  releases: z
+    .array(z.object({ foreignReleaseId: z.string(), monitored: z.boolean().nullish() }))
+    .nullish(),
   statistics: z
     .object({ trackCount: z.number(), trackFileCount: z.number(), sizeOnDisk: z.number() })
     .partial()
@@ -62,6 +66,7 @@ const trackSchema = z.object({
   mediumNumber: z.number(),
   duration: z.number(),
   explicit: z.boolean().nullish(),
+  foreignTrackId: z.string().nullish(),
   trackFileId: z.number(),
   hasFile: z.boolean(),
 });

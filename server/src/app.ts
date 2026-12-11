@@ -5,6 +5,7 @@ import fastifyHelmet from '@fastify/helmet';
 import fastifyStatic from '@fastify/static';
 import type { HealthResponse, SystemInfo } from '@musicmash/shared';
 import type { Config } from './config';
+import { CreditsService, creditRoutes } from './credits';
 import { downloadRoutes } from './download';
 import { apiErrorHandler } from './errors';
 import { getFfmpegVersion, runFfmpeg, type FfmpegRunner } from './ffmpeg';
@@ -12,14 +13,18 @@ import { createIpAllowlist } from './ipAllowlist';
 import { JobManager, WorkerPool } from './jobs';
 import { createLidarrClient, type LidarrClient } from './lidarr';
 import { libraryRoutes } from './library';
+import { createMusicBrainzClient, type MusicBrainzClient } from './musicbrainz';
 import { createPathResolver } from './pathMapping';
 import { streamRoutes } from './stream';
+import { readArtistTags, type TagReader } from './tags';
 import { TrackCache } from './trackCache';
 import { transcodeRoutes } from './transcode';
 
 export interface AppDependencies {
   lidarr?: LidarrClient | null;
   ffmpeg?: FfmpegRunner;
+  musicBrainz?: MusicBrainzClient | null;
+  readTags?: TagReader;
 }
 
 export async function buildApp(config: Config, deps: AppDependencies = {}) {
@@ -88,9 +93,24 @@ export async function buildApp(config: Config, deps: AppDependencies = {}) {
     await jobs.close();
   });
 
+  const credits = new CreditsService({
+    lidarr,
+    resolvePath,
+    musicBrainz:
+      deps.musicBrainz !== undefined
+        ? deps.musicBrainz
+        : createMusicBrainzClient({
+            userAgent: `MusicMash/${config.version} ( https://github.com/ChrisParish/musicmash )`,
+          }),
+    readTags: deps.readTags ?? readArtistTags,
+    cacheDir: join(config.configDir, 'musicbrainz'),
+    log: app.log,
+  });
+
   await app.register(async (api) => {
     api.setErrorHandler(apiErrorHandler);
     await api.register(libraryRoutes, { lidarr });
+    await api.register(creditRoutes, { credits });
     await api.register(downloadRoutes, { lidarr, resolvePath });
     await api.register(streamRoutes, { lidarr, resolvePath, trackCache });
     await api.register(transcodeRoutes, { lidarr, resolvePath, jobs });

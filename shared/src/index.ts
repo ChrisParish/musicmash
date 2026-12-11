@@ -87,6 +87,31 @@ export interface TrackFileInfo {
   channels: number | null;
 }
 
+export interface CreditedArtist {
+  /** Name as credited on the track. */
+  name: string;
+  /** Text after the name, such as " feat. " or ", "; empty for the last artist. */
+  joinPhrase: string;
+  /** MusicBrainz artist ID, when known. */
+  mbid: string | null;
+  /** Lidarr artist ID when the artist is in the library. */
+  artistId: number | null;
+}
+
+export type CreditSource = 'musicbrainz' | 'tags' | 'lidarr';
+
+export interface TrackCredit {
+  /** The credit as printed, such as "The Pogues feat. Kirsty MacColl". */
+  credit: string;
+  artists: CreditedArtist[];
+  source: CreditSource;
+}
+
+export interface AlbumCredits {
+  /** Keyed by Lidarr track ID. */
+  tracks: Record<number, TrackCredit>;
+}
+
 export interface TranscodePreset {
   id: string;
   /** Format family used to group presets, such as "MP3" or "FLAC". */
