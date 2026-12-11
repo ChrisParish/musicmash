@@ -5,6 +5,7 @@ import { ActivityPage } from './pages/ActivityPage';
 import { AlbumPage } from './pages/AlbumPage';
 import { ArtistPage } from './pages/ArtistPage';
 import { ArtistsPage } from './pages/ArtistsPage';
+import { SearchPage } from './pages/SearchPage';
 import { SystemPage } from './pages/SystemPage';
 
 const idParam = (value: string) => {
@@ -50,6 +51,16 @@ const activityRoute = createRoute({
   component: ActivityPage,
 });
 
+const searchRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/search',
+  validateSearch: (search: Record<string, unknown>): { q?: string; files?: 'all' } => ({
+    q: typeof search.q === 'string' && search.q.trim() ? search.q.slice(0, 200) : undefined,
+    files: search.files === 'all' ? 'all' : undefined,
+  }),
+  component: SearchPage,
+});
+
 const systemRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/system',
@@ -62,6 +73,7 @@ export const router = createRouter({
     artistRoute,
     albumRoute,
     activityRoute,
+    searchRoute,
     systemRoute,
   ]),
   defaultErrorComponent: ({ error }) => (

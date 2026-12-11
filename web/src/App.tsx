@@ -4,6 +4,7 @@ import { IconActivity, IconDisc, IconServer, IconSettings } from '@tabler/icons-
 import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, useRouterState } from '@tanstack/react-router';
 import { PlayerBar } from './components/PlayerBar';
+import { SearchBox } from './components/SearchBox';
 import { isActive, jobsQuery, useJobEvents } from './jobs';
 import { usePlayer } from './player';
 
@@ -25,16 +26,21 @@ export function App() {
       padding="lg"
     >
       <AppShell.Header>
-        <Group h="100%" px="md">
-          <Burger
-            opened={opened}
-            onClick={toggle}
-            hiddenFrom="sm"
-            size="sm"
-            aria-label="Toggle navigation"
-          />
-          <IconDisc size={24} />
-          <Title order={3}>MusicMash</Title>
+        <Group h="100%" px="md" justify="space-between" wrap="nowrap">
+          <Group gap="sm" wrap="nowrap">
+            <Burger
+              opened={opened}
+              onClick={toggle}
+              hiddenFrom="sm"
+              size="sm"
+              aria-label="Toggle navigation"
+            />
+            <IconDisc size={24} />
+            <Title order={3} visibleFrom="xs">
+              MusicMash
+            </Title>
+          </Group>
+          <SearchBox />
         </Group>
       </AppShell.Header>
 

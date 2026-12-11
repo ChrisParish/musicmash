@@ -108,6 +108,7 @@ export async function buildApp(config: Config, deps: AppDependencies = {}) {
     log: app.log,
   });
   const searchIndex = new SearchIndex({ lidarr, credits, log: app.log });
+  app.decorate('searchIndex', searchIndex);
   app.addHook('onClose', async () => searchIndex.close());
 
   await app.register(async (api) => {

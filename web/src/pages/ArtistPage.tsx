@@ -117,7 +117,7 @@ export function ArtistPage() {
   );
 }
 
-function AlbumCard({ album }: { album: AlbumSummary }) {
+export function AlbumCard({ album, artistName }: { album: AlbumSummary; artistName?: string }) {
   const percent = album.trackCount ? (album.trackFileCount / album.trackCount) * 100 : 0;
   const year = releaseYear(album.releaseDate);
 
@@ -138,7 +138,9 @@ function AlbumCard({ album }: { album: AlbumSummary }) {
         {album.title}
       </Text>
       <Text size="xs" c="dimmed" lineClamp={1}>
-        {[year, `${album.trackFileCount}/${album.trackCount} tracks`].filter(Boolean).join(' · ')}
+        {[artistName, year, `${album.trackFileCount}/${album.trackCount} tracks`]
+          .filter(Boolean)
+          .join(' · ')}
       </Text>
     </Card>
   );

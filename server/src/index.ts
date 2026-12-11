@@ -22,3 +22,5 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 }
 
 await app.listen({ port: config.port, host: config.host });
+// Build the search index now rather than on the first search; failures are logged and retried then.
+if (config.lidarr) void app.searchIndex.refresh().catch(() => undefined);

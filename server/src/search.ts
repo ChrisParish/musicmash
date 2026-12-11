@@ -20,6 +20,12 @@ const WARM_BATCH = 25;
 const VARIOUS_ARTISTS_MBID = '89ad4ac3-39f7-470e-963a-56509c546377';
 const FIELDS: SearchField[] = ['title', 'album', 'artist'];
 
+declare module 'fastify' {
+  interface FastifyInstance {
+    searchIndex: SearchIndex;
+  }
+}
+
 interface SearchDoc {
   id: string;
   type: 'artist' | 'album' | 'track';

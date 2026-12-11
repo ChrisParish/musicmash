@@ -46,7 +46,7 @@ export function ArtistsPage() {
   );
 }
 
-function ArtistCard({ artist }: { artist: ArtistSummary }) {
+export function ArtistCard({ artist }: { artist: ArtistSummary }) {
   return (
     <Card
       padding="xs"

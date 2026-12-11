@@ -1,10 +1,11 @@
-import { queryOptions } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import type {
   AlbumCredits,
   AlbumDetail,
   ApiError,
   ArtistDetail,
   ArtistSummary,
+  SearchResults,
   SystemInfo,
 } from '@musicmash/shared';
 
@@ -62,4 +63,21 @@ export const albumCreditsQuery = (id: number) =>
     queryKey: ['albums', id, 'credits'],
     queryFn: () => getJson<AlbumCredits>(`/api/albums/${id}/credits`),
     staleTime: 10 * 60_000,
+  });
+
+export const searchQuery = (q: string, { limit, allFiles }: { limit: number; allFiles: boolean }) =>
+  queryOptions<SearchResults>({
+    queryKey: ['search', q, limit, allFiles],
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams({ q, limit: String(limit) });
+      if (allFiles) params.set('files', 'all');
+      return fetch(`/api/search?${params}`, {
+        headers: { Accept: 'application/json' },
+        signal,
+      }).then((response) => readResponse<SearchResults>(response));
+    },
+    enabled: q.trim().length > 0,
+    // Keeps the previous results on screen while the next keystroke's results load.
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
   });

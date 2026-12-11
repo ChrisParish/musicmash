@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { TrackSearchHit } from '@musicmash/shared';
 
 export interface QueueItem {
   fileId: number;
@@ -10,6 +11,27 @@ export interface QueueItem {
   durationMs: number;
   extension: string;
   codec: string | null;
+}
+
+/** Queue items for the playable tracks in search results. */
+export function queueFromSearch(tracks: TrackSearchHit[]): QueueItem[] {
+  return tracks.flatMap((track) =>
+    track.file
+      ? [
+          {
+            fileId: track.file.id,
+            title: track.title,
+            artist: track.credit,
+            album: track.albumTitle,
+            albumId: track.albumId,
+            coverUrl: track.coverUrl,
+            durationMs: track.duration,
+            extension: track.file.extension,
+            codec: track.file.codec,
+          },
+        ]
+      : [],
+  );
 }
 
 export type PlaybackSource = 'original' | 'mp3';
