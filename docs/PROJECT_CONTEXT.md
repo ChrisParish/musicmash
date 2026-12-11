@@ -80,7 +80,7 @@ Web app (styled like Lidarr) to browse the music library via the Lidarr API and 
 - Portainer stack: set `PATH_MAPPINGS` or mount the library at Lidarr's path (`/mnt/media/music`).
 - Consider a newer FFmpeg build (jellyfin-ffmpeg or static) than bookworm's 5.1 (all presets work on 5.1).
 - WavPack output from 24-bit sources is reported as 32-bit by ffprobe (still lossless).
-- Commits are local only; no remote has been pushed.
+- Repository: https://github.com/ChrisParish/musicmash (`main`); first CI run on GitHub still to be checked.
 
 ## Milestones
 
