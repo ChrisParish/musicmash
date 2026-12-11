@@ -12,6 +12,7 @@ import type { LidarrClient, LidarrTrackFile } from './lidarr';
 import { idParams } from './library';
 import {
   isMusicBrainzId,
+  MusicBrainzError,
   releaseCreditSchema,
   type MusicBrainzClient,
   type ReleaseCredits,
@@ -42,44 +43,83 @@ export interface CreditsServiceOptions {
  * reused if a refresh fails), then the file's own tags, then the album artist from Lidarr.
  */
 export class CreditsService {
-  readonly #inFlight = new Map<string, Promise<ReleaseCredits | null>>();
+  readonly #inFlight = new Map<string, Promise<ReleaseCredits>>();
   readonly #failedAt = new Map<string, number>();
   readonly #tags = new Map<string, ArtistTags>();
   readonly #tagPool = new WorkerPool(4);
 
   constructor(readonly options: CreditsServiceOptions) {}
 
-  async releaseCredits(releaseId: string): Promise<ReleaseCredits | null> {
-    if (!isMusicBrainzId(releaseId)) return null;
-    const path = join(this.options.cacheDir, `${releaseId}.json`);
-    const cached = await readFile(path, 'utf8')
+  #cachePath(releaseId: string) {
+    return join(this.options.cacheDir, `${releaseId}.json`);
+  }
+
+  #readCache(releaseId: string) {
+    return readFile(this.#cachePath(releaseId), 'utf8')
       .then((text) => cacheFileSchema.parse(JSON.parse(text)))
       .catch(() => null);
+  }
 
-    const { musicBrainz } = this.options;
-    const recentFailure =
-      Date.now() - (this.#failedAt.get(releaseId) ?? 0) < RETRY_AFTER_FAILURE_MS;
-    if (
-      (cached && Date.now() - cached.fetchedAt < CACHE_MAX_AGE_MS) ||
-      !musicBrainz ||
-      recentFailure
-    ) {
+  #recentlyFailed(releaseId: string) {
+    return Date.now() - (this.#failedAt.get(releaseId) ?? 0) < RETRY_AFTER_FAILURE_MS;
+  }
+
+  /** Returns cached credits, fetching them from MusicBrainz unless `network` is false. */
+  async releaseCredits(releaseId: string, { network = true } = {}): Promise<ReleaseCredits | null> {
+    if (!isMusicBrainzId(releaseId)) return null;
+    const cached = await this.#readCache(releaseId);
+    const fresh = cached !== null && Date.now() - cached.fetchedAt < CACHE_MAX_AGE_MS;
+    if (fresh || !network || !this.options.musicBrainz || this.#recentlyFailed(releaseId)) {
       return cached?.tracks ?? null;
     }
+    return this.#fetch(releaseId).catch(() => cached?.tracks ?? null);
+  }
 
+  /**
+   * Fetches missing or stale releases one at a time. Returns how many were fetched, and
+   * whether it stopped at a failure, so an outage is not retried for every album.
+   */
+  async warm(
+    releaseIds: Iterable<string>,
+    signal: AbortSignal,
+  ): Promise<{ fetched: number; failed: boolean }> {
+    let fetched = 0;
+    if (!this.options.musicBrainz) return { fetched, failed: false };
+    for (const releaseId of releaseIds) {
+      if (signal.aborted) break;
+      if (!isMusicBrainzId(releaseId) || this.#recentlyFailed(releaseId)) continue;
+      const cached = await this.#readCache(releaseId);
+      if (cached && Date.now() - cached.fetchedAt < CACHE_MAX_AGE_MS) continue;
+      try {
+        await this.#fetch(releaseId);
+        fetched++;
+      } catch {
+        return { fetched, failed: true };
+      }
+    }
+    return { fetched, failed: false };
+  }
+
+  #fetch(releaseId: string): Promise<ReleaseCredits> {
+    const musicBrainz = this.options.musicBrainz!;
     let pending = this.#inFlight.get(releaseId);
     if (!pending) {
       pending = musicBrainz
         .getReleaseCredits(releaseId)
+        .catch((error: unknown) => {
+          // A release removed from MusicBrainz is cached as empty so it is not requested again.
+          if (error instanceof MusicBrainzError && error.status === 404) return {};
+          throw error;
+        })
         .then(async (tracks) => {
           this.#failedAt.delete(releaseId);
-          await this.#writeCache(path, { fetchedAt: Date.now(), tracks });
+          await this.#writeCache(this.#cachePath(releaseId), { fetchedAt: Date.now(), tracks });
           return tracks;
         })
         .catch((error: unknown) => {
           this.#failedAt.set(releaseId, Date.now());
           this.options.log.warn({ err: error, releaseId }, 'MusicBrainz lookup failed');
-          return cached?.tracks ?? null;
+          throw error;
         })
         .finally(() => this.#inFlight.delete(releaseId));
       this.#inFlight.set(releaseId, pending);

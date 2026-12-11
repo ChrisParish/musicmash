@@ -49,7 +49,7 @@ export function mediaUrl(
   return `/api/media/${entity}/${id}/${filename}?v=${lastWrite}`;
 }
 
-function toArtistSummary(artist: LidarrArtist, posterHeight: number): ArtistSummary {
+export function toArtistSummary(artist: LidarrArtist, posterHeight: number): ArtistSummary {
   return {
     id: artist.id,
     name: artist.artistName,
@@ -63,7 +63,7 @@ function toArtistSummary(artist: LidarrArtist, posterHeight: number): ArtistSumm
   };
 }
 
-function toAlbumSummary(album: LidarrAlbum): AlbumSummary {
+export function toAlbumSummary(album: LidarrAlbum): AlbumSummary {
   return {
     id: album.id,
     artistId: album.artistId,
@@ -79,7 +79,7 @@ function toAlbumSummary(album: LidarrAlbum): AlbumSummary {
   };
 }
 
-function toTrackFileInfo(file: LidarrTrackFile): TrackFileInfo {
+export function toTrackFileInfo(file: LidarrTrackFile): TrackFileInfo {
   const info = file.mediaInfo;
   return {
     id: file.id,

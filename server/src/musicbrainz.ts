@@ -47,6 +47,9 @@ export interface MusicBrainzClientOptions {
   /** MusicBrainz allows one request per second per client. */
   minIntervalMs?: number;
   timeoutMs?: number;
+  /** Retries after a 503, honouring Retry-After or backing off from `retryDelayMs`. */
+  maxRetries?: number;
+  retryDelayMs?: number;
   fetch?: typeof fetch;
 }
 
@@ -57,6 +60,8 @@ export function createMusicBrainzClient({
   baseUrl = 'https://musicbrainz.org/ws/2',
   minIntervalMs = 1100,
   timeoutMs = 15_000,
+  maxRetries = 3,
+  retryDelayMs = 2000,
   fetch: doFetch = fetch,
 }: MusicBrainzClientOptions) {
   let queue: Promise<unknown> = Promise.resolve();
@@ -79,14 +84,26 @@ export function createMusicBrainzClient({
       throw new MusicBrainzError(`Invalid release ID "${releaseId}"`, null);
     }
     const url = `${baseUrl}/release/${releaseId}?inc=recordings+artist-credits&fmt=json`;
-    const response = await throttled(() =>
-      doFetch(url, {
-        headers: { 'User-Agent': userAgent, Accept: 'application/json' },
-        signal: AbortSignal.timeout(timeoutMs),
-      }).catch((error: Error) => {
-        throw new MusicBrainzError(`MusicBrainz request failed: ${error.message}`, null);
-      }),
-    );
+    // 503 is MusicBrainz's rate-limit response; retrying inside the queue slows every caller.
+    const response = await throttled(async () => {
+      for (let attempt = 0; ; attempt++) {
+        const result = await doFetch(url, {
+          headers: { 'User-Agent': userAgent, Accept: 'application/json' },
+          signal: AbortSignal.timeout(timeoutMs),
+        }).catch((error: Error) => {
+          throw new MusicBrainzError(`MusicBrainz request failed: ${error.message}`, null);
+        });
+        if (result.status !== 503 || attempt >= maxRetries) return result;
+        await result.body?.cancel();
+        const retryAfter = Number(result.headers.get('retry-after'));
+        const delay =
+          Number.isFinite(retryAfter) && retryAfter > 0
+            ? retryAfter * 1000
+            : retryDelayMs * 2 ** attempt;
+        await new Promise((resolve) => setTimeout(resolve, Math.min(delay, 30_000)));
+        lastRequest = Date.now();
+      }
+    });
     if (!response.ok) {
       await response.body?.cancel();
       throw new MusicBrainzError(`MusicBrainz responded ${response.status}`, response.status);

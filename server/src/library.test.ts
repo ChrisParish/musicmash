@@ -88,6 +88,9 @@ const stub = {
   getTrackFile: vi.fn(async () => {
     throw new LidarrError('missing', 404);
   }),
+  getAllAlbums: vi.fn(async () => []),
+  getArtistTracks: vi.fn(async () => []),
+  getArtistTrackFiles: vi.fn(async () => []),
   getMediaCover: vi.fn(
     async () => new Response('jpeg-bytes', { headers: { 'content-type': 'image/jpeg' } }),
   ),

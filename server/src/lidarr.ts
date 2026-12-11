@@ -153,10 +153,15 @@ export function createLidarrClient({
     getArtists: () => getJson('artist', z.array(artistSchema)),
     getArtist: (id: number) => getJson(`artist/${id}`, artistSchema),
     getAlbums: (artistId: number) => getJson(`album?artistId=${artistId}`, z.array(albumSchema)),
+    getAllAlbums: () => getJson('album', z.array(albumSchema)),
     getAlbum: (id: number) => getJson(`album/${id}`, albumSchema),
     getTracks: (albumId: number) => getJson(`track?albumId=${albumId}`, z.array(trackSchema)),
+    getArtistTracks: (artistId: number) =>
+      getJson(`track?artistId=${artistId}`, z.array(trackSchema)),
     getTrackFiles: (albumId: number) =>
       getJson(`trackfile?albumId=${albumId}`, z.array(trackFileSchema)),
+    getArtistTrackFiles: (artistId: number) =>
+      getJson(`trackfile?artistId=${artistId}`, z.array(trackFileSchema)),
     getTrackFile: (id: number) => getJson(`trackfile/${id}`, trackFileSchema),
     /** Callers must validate `filename`; it is placed in the URL path. */
     getMediaCover: (entity: MediaEntity, id: number, filename: string) =>

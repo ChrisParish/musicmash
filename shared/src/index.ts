@@ -112,6 +112,32 @@ export interface AlbumCredits {
   tracks: Record<number, TrackCredit>;
 }
 
+export interface AlbumSearchHit extends AlbumSummary {
+  artistName: string;
+}
+
+export interface TrackSearchHit {
+  id: number;
+  title: string;
+  /** Track credit when known (e.g. from MusicBrainz), otherwise the album artist. */
+  credit: string;
+  albumId: number;
+  albumTitle: string;
+  albumArtist: string;
+  coverUrl: string | null;
+  /** Milliseconds. */
+  duration: number;
+  file: TrackFileInfo | null;
+}
+
+export interface SearchResults {
+  artists: ArtistSummary[];
+  albums: AlbumSearchHit[];
+  tracks: TrackSearchHit[];
+  /** Matches per type before the limit was applied. */
+  totals: { artists: number; albums: number; tracks: number };
+}
+
 export interface TranscodePreset {
   id: string;
   /** Format family used to group presets, such as "MP3" or "FLAC". */

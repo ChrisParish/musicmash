@@ -15,6 +15,7 @@ import { createLidarrClient, type LidarrClient } from './lidarr';
 import { libraryRoutes } from './library';
 import { createMusicBrainzClient, type MusicBrainzClient } from './musicbrainz';
 import { createPathResolver } from './pathMapping';
+import { SearchIndex, searchRoutes } from './search';
 import { streamRoutes } from './stream';
 import { readArtistTags, type TagReader } from './tags';
 import { TrackCache } from './trackCache';
@@ -106,11 +107,14 @@ export async function buildApp(config: Config, deps: AppDependencies = {}) {
     cacheDir: join(config.configDir, 'musicbrainz'),
     log: app.log,
   });
+  const searchIndex = new SearchIndex({ lidarr, credits, log: app.log });
+  app.addHook('onClose', async () => searchIndex.close());
 
   await app.register(async (api) => {
     api.setErrorHandler(apiErrorHandler);
     await api.register(libraryRoutes, { lidarr });
     await api.register(creditRoutes, { credits });
+    await api.register(searchRoutes, { index: searchIndex });
     await api.register(downloadRoutes, { lidarr, resolvePath });
     await api.register(streamRoutes, { lidarr, resolvePath, trackCache });
     await api.register(transcodeRoutes, { lidarr, resolvePath, jobs });

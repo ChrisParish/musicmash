@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AlbumCredits } from '@musicmash/shared';
 import { buildApp } from './app';
 import { loadConfig } from './config';
+import { CreditsService } from './credits';
 import type { LidarrClient } from './lidarr';
 import { createMusicBrainzClient, MusicBrainzError, type MusicBrainzClient } from './musicbrainz';
 import { readArtistTags } from './tags';
@@ -84,9 +85,28 @@ describe('MusicBrainz client', () => {
   it('reports HTTP errors', async () => {
     const client = createMusicBrainzClient({
       userAgent: 'x',
-      fetch: async () => new Response('slow down', { status: 503 }),
+      fetch: async () => new Response('gone', { status: 500 }),
     });
-    await expect(client.getReleaseCredits(RELEASE)).rejects.toMatchObject({ status: 503 });
+    await expect(client.getReleaseCredits(RELEASE)).rejects.toMatchObject({ status: 500 });
+  });
+
+  it('retries rate-limit responses, honouring Retry-After, before giving up', async () => {
+    const fetch = vi
+      .fn<() => Promise<Response>>()
+      .mockResolvedValueOnce(new Response('', { status: 503, headers: { 'retry-after': '0.01' } }))
+      .mockResolvedValueOnce(new Response('', { status: 503 }))
+      .mockResolvedValueOnce(Response.json(releaseJson));
+    const client = createMusicBrainzClient({ userAgent: 'x', fetch, retryDelayMs: 5 });
+    await expect(client.getReleaseCredits(RELEASE)).resolves.toHaveProperty('mb-track-1');
+    expect(fetch).toHaveBeenCalledTimes(3);
+
+    const limited = createMusicBrainzClient({
+      userAgent: 'x',
+      retryDelayMs: 1,
+      maxRetries: 2,
+      fetch: async () => new Response('', { status: 503 }),
+    });
+    await expect(limited.getReleaseCredits(RELEASE)).rejects.toMatchObject({ status: 503 });
   });
 
   it('spaces requests out to respect the rate limit', async () => {
@@ -271,6 +291,54 @@ describe('album credits', () => {
   it('works with MusicBrainz disabled', async () => {
     const { tracks } = await credits(null);
     expect(tracks[1]?.source).toBe('tags');
+  });
+});
+
+describe('CreditsService.warm', () => {
+  const service = (getReleaseCredits: MusicBrainzClient['getReleaseCredits'], cacheDir: string) =>
+    new CreditsService({
+      lidarr: null,
+      resolvePath: () => null,
+      musicBrainz: { getReleaseCredits } as MusicBrainzClient,
+      readTags: async () => ({ artist: null, artists: [] }),
+      cacheDir,
+      log: { warn: () => undefined } as never,
+    });
+  const ids = [
+    RELEASE,
+    '8fc3a511-3aa5-4219-b621-bde9a5896007',
+    'f43addc2-37e4-4caa-a23f-3703c3762e00',
+  ];
+
+  it('fetches uncached releases, skips cached ones and caches 404s as empty', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'musicmash-warm-'));
+    const get = vi.fn(async (id: string) => {
+      if (id === ids[1]) throw new MusicBrainzError('not found', 404);
+      return {};
+    });
+    expect(await service(get, dir).warm(ids, new AbortController().signal)).toEqual({
+      fetched: 3,
+      failed: false,
+    });
+    expect(await service(get, dir).warm(ids, new AbortController().signal)).toEqual({
+      fetched: 0,
+      failed: false,
+    });
+    expect(get).toHaveBeenCalledTimes(3);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('stops at the first failure', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'musicmash-warm-'));
+    const get = vi.fn(async () => {
+      throw new MusicBrainzError('busy', 503);
+    });
+    expect(await service(get, dir).warm(ids, new AbortController().signal)).toEqual({
+      fetched: 0,
+      failed: true,
+    });
+    expect(get).toHaveBeenCalledTimes(1);
+    await rm(dir, { recursive: true, force: true });
   });
 });
 
