@@ -7,6 +7,12 @@ MusicMash is a standalone companion to Lidarr. Lidarr plugins can't add UI pages
 ## Features
 
 - Browse artists, albums and tracks with artwork, quality, bitrate and sample rate details.
+- Search titles, artists and albums from the header (press `/` or Ctrl/⌘+K). Results appear as you type; Enter opens a full results page where tracks can be played.
+  - Every word must match somewhere. Matching ignores case and accents, tolerates small typos and matches word beginnings, so `buble chris` finds Michael Bublé's _Christmas_.
+  - Narrow a word to one field with `artist:`, `album:` or `title:`, and quote exact phrases: `artist:pogues "new york"`.
+  - Featured artists are searchable too (`kirsty` finds "The Pogues feat. Kirsty MacColl" on a compilation). Their credits are fetched from MusicBrainz in the background, compilations first, at most one request per second.
+  - Albums and tracks without files are hidden unless you switch off **Only with files**.
+  - The index is built at startup and refreshed from Lidarr every 15 minutes.
 - See each track's own artists, not just the album artist, e.g. "The Pogues feat. Kirsty MacColl" on a Various Artists compilation. Credited artists that are in your library link to their artist page, and the player shows the track's artists.
   - Credits come from MusicBrainz, using the release Lidarr has matched. Each album is looked up once and cached in `CONFIG_DIR` for 30 days.
   - If MusicBrainz can't be reached, the file's own `ARTIST`/`ARTISTS` tags are used, then the album artist.
@@ -64,7 +70,7 @@ There is no login. Access is restricted by client IP address:
 
 The Lidarr API key stays on the server. Artwork is fetched through MusicMash, and file paths are never sent to the browser.
 
-The only request MusicMash makes to the internet is to `musicbrainz.org`, for track artist credits. These lookups are made from the server, limited to one per second, and identify themselves with a MusicMash User-Agent.
+The only request MusicMash makes to the internet is to `musicbrainz.org`, for track artist credits. These lookups are made from the server, limited to one per second, and identify themselves with a MusicMash User-Agent. To make search cover featured artists, every album is looked up once in the background and then cached for 30 days.
 
 ## Configuration
 
@@ -126,18 +132,19 @@ The repository includes a dev container with Node 24, pnpm and FFmpeg.
 
 ### API
 
-| Method       | Path                                                  | Description                                                                                        |
-| ------------ | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| GET          | `/api/health`, `/api/system`                          | Health check; version, FFmpeg and Lidarr status                                                    |
-| GET          | `/api/artists`, `/api/artists/:id`, `/api/albums/:id` | Library browsing                                                                                   |
-| GET          | `/api/albums/:id/credits`                             | Per-track artist credits (MusicBrainz, file tags or album artist), keyed by Lidarr track ID        |
-| GET          | `/api/media/:entity/:id/:file`                        | Artwork proxied from Lidarr                                                                        |
-| GET / HEAD   | `/api/download/track/:fileId`                         | Original track file, by Lidarr track-file ID                                                       |
-| GET / HEAD   | `/api/download/album/:albumId`                        | Album as an uncompressed ZIP                                                                       |
-| GET / HEAD   | `/api/stream/track/:fileId`                           | Original track for playback (inline, ranges)                                                       |
-| GET / HEAD   | `/api/stream/track/:fileId/mp3`                       | MP3 320 kbps for playback, converted and cached on first request; HEAD only warms the cache        |
-| GET          | `/api/presets`                                        | Conversion presets                                                                                 |
-| GET / POST   | `/api/jobs`                                           | List conversions, or start one with `{ "kind": "track" \| "album", "id": 1, "preset": "mp3-320" }` |
-| GET          | `/api/jobs/events`                                    | Server-sent events (`snapshot`, `update`, `remove`) for all conversions                            |
-| GET / DELETE | `/api/jobs/:id`                                       | Conversion status; DELETE cancels an active one or dismisses a finished one                        |
-| GET / HEAD   | `/api/jobs/:id/download`                              | Converted track, or album ZIP                                                                      |
+| Method       | Path                                                  | Description                                                                                          |
+| ------------ | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| GET          | `/api/health`, `/api/system`                          | Health check; version, FFmpeg and Lidarr status                                                      |
+| GET          | `/api/artists`, `/api/artists/:id`, `/api/albums/:id` | Library browsing                                                                                     |
+| GET          | `/api/albums/:id/credits`                             | Per-track artist credits (MusicBrainz, file tags or album artist), keyed by Lidarr track ID          |
+| GET          | `/api/search?q=&limit=20&files=with`                  | Artists, albums and tracks matching `q` (filters and phrases as above); `files=all` includes missing |
+| GET          | `/api/media/:entity/:id/:file`                        | Artwork proxied from Lidarr                                                                          |
+| GET / HEAD   | `/api/download/track/:fileId`                         | Original track file, by Lidarr track-file ID                                                         |
+| GET / HEAD   | `/api/download/album/:albumId`                        | Album as an uncompressed ZIP                                                                         |
+| GET / HEAD   | `/api/stream/track/:fileId`                           | Original track for playback (inline, ranges)                                                         |
+| GET / HEAD   | `/api/stream/track/:fileId/mp3`                       | MP3 320 kbps for playback, converted and cached on first request; HEAD only warms the cache          |
+| GET          | `/api/presets`                                        | Conversion presets                                                                                   |
+| GET / POST   | `/api/jobs`                                           | List conversions, or start one with `{ "kind": "track" \| "album", "id": 1, "preset": "mp3-320" }`   |
+| GET          | `/api/jobs/events`                                    | Server-sent events (`snapshot`, `update`, `remove`) for all conversions                              |
+| GET / DELETE | `/api/jobs/:id`                                       | Conversion status; DELETE cancels an active one or dismisses a finished one                          |
+| GET / HEAD   | `/api/jobs/:id/download`                              | Converted track, or album ZIP                                                                        |
