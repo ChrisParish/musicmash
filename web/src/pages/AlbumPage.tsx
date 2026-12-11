@@ -24,9 +24,10 @@ import {
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
-import type { AlbumTrack, TranscodePreset } from '@musicmash/shared';
-import { albumQuery } from '../api';
+import type { AlbumTrack, TrackCredit, TranscodePreset } from '@musicmash/shared';
+import { albumCreditsQuery, albumQuery } from '../api';
 import { Artwork } from '../components/Artwork';
+import { CreditLine } from '../components/CreditLine';
 import { JobCard } from '../components/JobCard';
 import { PageLoader, QueryError } from '../components/QueryState';
 import { formatBytes, formatDuration, releaseYear } from '../format';
@@ -44,6 +45,7 @@ function groupPresets(presets: TranscodePreset[]) {
 export function AlbumPage() {
   const { albumId } = useParams({ from: '/album/$albumId' });
   const { data: album, error, isPending } = useQuery(albumQuery(albumId));
+  const { data: credits } = useQuery(albumCreditsQuery(albumId));
   const { data: presets = [] } = useQuery(presetsQuery);
   const { data: jobs = [] } = useQuery(jobsQuery);
   const createJob = useCreateJob();
@@ -61,13 +63,15 @@ export function AlbumPage() {
   const albumJobs = jobs.filter((job) => job.albumId === album.id);
   const convert = (kind: 'album' | 'track', id: number) =>
     preset && createJob.mutate({ kind, id, preset: preset.id });
+  const creditFor = (trackId: number) => credits?.tracks[trackId];
+  const creditSources = new Set(Object.values(credits?.tracks ?? {}).map((c) => c.source));
   const queue: QueueItem[] = album.tracks.flatMap((track) =>
     track.file
       ? [
           {
             fileId: track.file.id,
             title: track.title,
-            artist: album.artistName,
+            artist: creditFor(track.id)?.credit || album.artistName,
             album: album.title,
             albumId: album.id,
             coverUrl: album.coverUrl,
@@ -227,6 +231,8 @@ export function AlbumPage() {
                   )}
                   <TrackRow
                     track={track}
+                    credit={creditFor(track.id)}
+                    albumArtist={album.artistName}
                     preset={preset}
                     current={track.file !== null && track.file.id === currentFileId}
                     playing={playing}
@@ -239,12 +245,24 @@ export function AlbumPage() {
           </Table.Tbody>
         </Table>
       </Table.ScrollContainer>
+      {creditSources.size > 0 && (
+        <Text size="xs" c="dimmed">
+          Track artists from{' '}
+          {[...creditSources]
+            .map((source) =>
+              source === 'musicbrainz' ? 'MusicBrainz' : source === 'tags' ? 'file tags' : 'Lidarr',
+            )
+            .join(', ')}
+        </Text>
+      )}
     </Stack>
   );
 }
 
 function TrackRow({
   track,
+  credit,
+  albumArtist,
   preset,
   current,
   playing,
@@ -252,6 +270,8 @@ function TrackRow({
   onConvert,
 }: {
   track: AlbumTrack;
+  credit: TrackCredit | undefined;
+  albumArtist: string;
   preset: TranscodePreset | undefined;
   current: boolean;
   playing: boolean;
@@ -287,6 +307,11 @@ function TrackRow({
           <Badge size="xs" variant="outline" color="gray" ml="xs">
             E
           </Badge>
+        )}
+        {credit && credit.credit !== albumArtist && (
+          <Text size="xs" c="dimmed">
+            <CreditLine credit={credit} />
+          </Text>
         )}
       </Table.Td>
       <Table.Td>{formatDuration(track.duration)}</Table.Td>

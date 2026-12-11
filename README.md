@@ -7,6 +7,9 @@ MusicMash is a standalone companion to Lidarr. Lidarr plugins can't add UI pages
 ## Features
 
 - Browse artists, albums and tracks with artwork, quality, bitrate and sample rate details.
+- See each track's own artists, not just the album artist, e.g. "The Pogues feat. Kirsty MacColl" on a Various Artists compilation. Credited artists that are in your library link to their artist page, and the player shows the track's artists.
+  - Credits come from MusicBrainz, using the release Lidarr has matched. Each album is looked up once and cached in `CONFIG_DIR` for 30 days.
+  - If MusicBrainz can't be reached, the file's own `ARTIST`/`ARTISTS` tags are used, then the album artist.
 - Listen in the browser before downloading. A player bar stays at the bottom of every page with a queue, seeking, volume, media keys and lock-screen controls.
   - The original file is streamed when the browser can play it. Otherwise (e.g. ALAC or AIFF in Chrome, WavPack), or with **Data saver** switched on, it's converted to MP3 320 kbps.
   - The first play of a converted track waits for its conversion; the next track in the queue is converted in advance.
@@ -61,6 +64,8 @@ There is no login. Access is restricted by client IP address:
 
 The Lidarr API key stays on the server. Artwork is fetched through MusicMash, and file paths are never sent to the browser.
 
+The only request MusicMash makes to the internet is to `musicbrainz.org`, for track artist credits. These lookups are made from the server, limited to one per second, and identify themselves with a MusicMash User-Agent.
+
 ## Configuration
 
 | Variable                | Default                       | Description                                                                                    |
@@ -70,7 +75,7 @@ The Lidarr API key stays on the server. Artwork is fetched through MusicMash, an
 | `MUSIC_ROOT`            | `/music`                      | Library mount inside the container. Only files under this path are served.                     |
 | `PATH_MAPPINGS`         |                               | Comma-separated `lidarrPath=localPath` prefixes. The longest match wins.                       |
 | `CACHE_DIR`             | `/cache`                      | Where converted files are written. Must be writable.                                           |
-| `CONFIG_DIR`            | `/config`                     | Reserved for persistent settings.                                                              |
+| `CONFIG_DIR`            | `/config`                     | Persistent data: cached MusicBrainz credits (`musicbrainz/`). Should be writable.              |
 | `CACHE_TTL_HOURS`       | `24`                          | How long finished conversions and their files are kept.                                        |
 | `TRANSCODE_CONCURRENCY` | half the CPU cores, at most 4 | Number of FFmpeg processes run in parallel.                                                    |
 | `ALLOWED_NETWORKS`      | private ranges                | Comma-separated CIDR ranges allowed to connect. A `/0` range allows everyone (with a warning). |
@@ -125,6 +130,7 @@ The repository includes a dev container with Node 24, pnpm and FFmpeg.
 | ------------ | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | GET          | `/api/health`, `/api/system`                          | Health check; version, FFmpeg and Lidarr status                                                    |
 | GET          | `/api/artists`, `/api/artists/:id`, `/api/albums/:id` | Library browsing                                                                                   |
+| GET          | `/api/albums/:id/credits`                             | Per-track artist credits (MusicBrainz, file tags or album artist), keyed by Lidarr track ID        |
 | GET          | `/api/media/:entity/:id/:file`                        | Artwork proxied from Lidarr                                                                        |
 | GET / HEAD   | `/api/download/track/:fileId`                         | Original track file, by Lidarr track-file ID                                                       |
 | GET / HEAD   | `/api/download/album/:albumId`                        | Album as an uncompressed ZIP                                                                       |

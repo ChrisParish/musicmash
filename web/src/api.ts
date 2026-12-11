@@ -1,5 +1,6 @@
 import { queryOptions } from '@tanstack/react-query';
 import type {
+  AlbumCredits,
   AlbumDetail,
   ApiError,
   ArtistDetail,
@@ -53,4 +54,12 @@ export const albumQuery = (id: number) =>
   queryOptions({
     queryKey: ['albums', id],
     queryFn: () => getJson<AlbumDetail>(`/api/albums/${id}`),
+  });
+
+// Credits change rarely and may need a MusicBrainz lookup, so they load separately.
+export const albumCreditsQuery = (id: number) =>
+  queryOptions({
+    queryKey: ['albums', id, 'credits'],
+    queryFn: () => getJson<AlbumCredits>(`/api/albums/${id}/credits`),
+    staleTime: 10 * 60_000,
   });

@@ -61,6 +61,17 @@ Web app (styled like Lidarr) to browse the music library via the Lidarr API and 
 - Real-FFmpeg preset tests are skipped when FFmpeg is missing.
 - Verified: lint, typecheck, format, 142 tests; live album job (13 FLAC -> MP3 V0 in 16 s, tags + art kept, ZIP passes `unzip -t`); live ALAC 16/44.1 track; SSE through the Vite proxy; every preset checked on bookworm's FFmpeg 5.1 (the image's version) as well as 7.1.
 
+## Done (track artist credits, pending browser check)
+
+- Investigation: Lidarr's v1 API has no per-track artist (track/trackfile resources only carry the album artist's `artistId`; every track on a Various Artists release has the same ID). Lidarr's tag writer puts a single primary track artist in `ARTIST` (`Performers = [track.ArtistMetadata.Name]`), so files lose "feat." credits. MusicBrainz release lookups give full per-track artist credits and matched Lidarr's `foreignTrackId` for 87/87 tracks on _Now That's What I Call Christmas_.
+- Decision (option C): MusicBrainz credits first, file tags as fallback, then the album artist; all cached.
+- `server/src/musicbrainz.ts`: release lookup (`inc=recordings+artist-credits`), zod-validated, UUID-checked IDs, requests serialised at ≥1.1 s apart, 15 s timeout, User-Agent `MusicMash/<version> ( https://github.com/ChrisParish/musicmash )`. Each credited artist keeps its credited name, MBID and join phrase.
+- `server/src/tags.ts`: ffprobe (no shell, `file:` path) reads format and stream tags; `ARTISTS` values (joined with `;` by FFmpeg) become individual artists, else `ARTIST`.
+- `server/src/credits.ts`: `CreditsService` uses the monitored release (else the first). Credits are cached as `CONFIG_DIR/musicbrainz/<releaseId>.json` (written atomically), refreshed after 30 days, and a stale copy is used if a refresh fails. Failed lookups are not retried for 10 minutes; concurrent lookups are shared. Tag reads go through a 4-slot pool and are cached in memory by path+size+mtime. Credited artists are linked to Lidarr artists by MBID (MusicBrainz) or name (tags). `GET /api/albums/:id/credits` returns `{ tracks: { [lidarrTrackId]: { credit, artists[{name, joinPhrase, mbid, artistId}], source } } }`. `AppDependencies` accepts `musicBrainz` (or `null` to disable) and `readTags`.
+- Web: `albumCreditsQuery` loads separately from the album (10 min stale time). Tracks whose credit differs from the album artist show it under the title via `CreditLine` (artists in the library are links). A caption names the credit source. Player queue items and Media Session use the track credit.
+- Verified: 160 tests (client, cache reuse, stale-on-failure with back-off, tag and Lidarr fallbacks, MusicBrainz disabled, real ffprobe FLAC/Opus tags); live: compilation 291 all 87 from MusicBrainz, compilation 171 links The Pogues/The Waitresses/Frank Sinatra to their Lidarr pages, folklore "exile" shows "Taylor Swift featuring Bon Iver"; cached repeat in 90 ms. File-tag fallback not checked live (the `/mnt/media` mount was stale).
+- Possible follow-up: write the full credit (`ARTIST`, `ARTISTS`) into converted files' tags.
+
 ## Pending
 
 - Visual review of the browse pages, download buttons, conversion UI and player in a browser (Chrome, Firefox, Safari).
